@@ -9,10 +9,15 @@
   <section class="panel highlight">
     <h2>1. Generate defaults</h2>
     <form id="defaults">
+      <% first_portrait = @catalog.fetch(:pokemon).first %>
+      <% preview = first_portrait && settings.sprites.portrait(@game, first_portrait) %>
+      <div class="sprite-frame sprite-portrait" id="species-portrait" <%= "hidden" unless preview %>>
+        <img <% if preview %>src="<%= h(preview) %>"<% end %> alt="">
+      </div>
       <label>Species
         <select name="species">
           <% @catalog.fetch(:pokemon).each do |mon| %>
-            <option value="<%= mon[:id] %>"><%= h(mon[:symbol].tr("_", " ").capitalize) %></option>
+            <option value="<%= mon[:id] %>" data-portrait="<%= h(settings.sprites.portrait(@game, mon)) %>"><%= h(mon[:symbol].tr("_", " ").capitalize) %></option>
           <% end %>
         </select>
       </label>

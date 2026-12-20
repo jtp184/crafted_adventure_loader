@@ -38,6 +38,14 @@ Catalogs are written to `local/catalogs/`. They include species, names,
 base stats, moves, items, learnsets, and evolution rules. Keep private saves,
 ROMs, captures, and generated game data under `local/`.
 
+### Show local sprites
+
+The running portal uses the same `PRET_ROOT` to load Pokémon portraits,
+party icons from Crystal, and trainer portraits from the checkouts. For
+example, start it with `PRET_ROOT=/.code/repos/pret bundle exec rackup` if
+your checkouts live there. The portal keeps its text labels when a sprite
+or checkout is missing.
+
 ## Your trading workflow
 
 - **Build a team.** Create a trainer profile, use derived stats or the shiny DV

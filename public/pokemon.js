@@ -91,3 +91,17 @@ addToDraft.addEventListener("click", () => {
 });
 
 showDraftCount();
+
+const species = document.querySelector("#defaults").elements.species;
+const portrait = document.querySelector("#species-portrait");
+const portraitImage = portrait.querySelector("img");
+
+function showPortrait() {
+  const url = species.selectedOptions[0]?.dataset.portrait;
+  portrait.hidden = !url;
+  if (url) portraitImage.src = url;
+  else portraitImage.removeAttribute("src");
+}
+
+species.addEventListener("change", showPortrait);
+showPortrait();

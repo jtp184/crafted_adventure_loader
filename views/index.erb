@@ -72,7 +72,12 @@
       <% if @trainers.any? %>
         <ul class="record-list profiles">
           <% @trainers.each do |trainer| %>
-            <li><strong><%= h(trainer[:name]) %></strong> · ID <%= trainer[:trainer_id] %></li>
+            <li>
+              <span class="sprite-row">
+                <%= erb :sprite, locals: { url: settings.sprites.trainer(trainer[:sprite]), size: "icon" }, layout: false %>
+                <span><strong><%= h(trainer[:name]) %></strong> · ID <%= trainer[:trainer_id] %></span>
+              </span>
+            </li>
           <% end %>
         </ul>
       <% end %>
@@ -116,6 +121,7 @@
             <% entries.each do |entry| %>
               <label class="choice">
                 <input type="checkbox" name="members[]" value="<%= entry[:id] %>">
+                <%= erb :sprite, locals: { url: member_icon(entry[:pokemon], game), size: "icon" }, layout: false %>
                 <span><%= h(record_summary(entry[:pokemon], game)) %></span>
               </label>
             <% end %>

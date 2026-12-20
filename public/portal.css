@@ -167,7 +167,7 @@ legend { padding: 0; }
 .collection-form + .collection-form, .disconnect { border-top: 1px solid var(--line); padding-top: 1rem; }
 .offer { display: grid; gap: .5rem; margin-top: 1rem; }
 .offer > div { display: grid; gap: .15rem; background: var(--inset); padding: .7rem .85rem; border-radius: .5rem; overflow-wrap: anywhere; }
-.offer span { font-size: .82rem; color: var(--muted); }
+.offer > div > span { font-size: .82rem; color: var(--muted); }
 .notice { color: var(--warning); background: #392d23; padding: .75rem 1rem; border-radius: .5rem; }
 ul.notice { padding-left: 2rem; }
 
@@ -179,4 +179,36 @@ ul.notice { padding-left: 2rem; }
   .shell { width: calc(100% - 2rem); }
   .field-row, .launch-form { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .launch-form label { margin-bottom: .85rem; }
+}
+
+.sprite-frame {
+  display: inline-block;
+  flex: none;
+  width: 2rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: .3rem;
+  background: #dfefe5;
+  vertical-align: middle;
+}
+.sprite-frame[hidden] { display: none; }
+.sprite-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  mix-blend-mode: multiply;
+}
+.sprite-row {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.sprite-trainer { width: 2.75rem; }
+.sprite-portrait {
+  display: block;
+  width: 5.5rem;
+  margin-bottom: .85rem;
 }

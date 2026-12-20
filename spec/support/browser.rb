@@ -36,6 +36,7 @@ module BrowserSupport
     @charmap = ("A".."Z").map.with_index { |token, index| { token: token, byte: 0x80 + index } }
     pokemon = species.map do |id, name|
       { id: id, symbol: name, evolution_table: "NoEvolution",
+        front_sprite_path: "gfx/pokemon/#{name.downcase}/front.png",
         base_stats: { hp: 45, attack: 49, defense: 49, speed: 45, special_attack: 65, special_defense: 65 } }
     end
     catalog = {

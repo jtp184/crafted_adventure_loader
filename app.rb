@@ -3,6 +3,7 @@ require "sinatra/base"
 require_relative "lib/crafted_adventure_loader"
 require_relative "lib/crafted_adventure_loader/trade_store"
 require_relative "lib/crafted_adventure_loader/network_setup"
+require_relative "lib/crafted_adventure_loader/sprite_library"
 
 module CraftedAdventureLoader
   class Portal < Sinatra::Base
@@ -10,6 +11,7 @@ module CraftedAdventureLoader
     set :database_path, ENV.fetch("CRAFTED_ADVENTURE_DB", File.join(__dir__, "local/trades.sqlite3"))
     set :simulation, ENV["CRAFTED_ADVENTURE_SIMULATION"] == "1"
     set :catalog_path, ENV.fetch("CRAFTED_ADVENTURE_CATALOGS", File.join(__dir__, "local/catalogs"))
+    set :sprites, SpriteLibrary.new(ENV.fetch("PRET_ROOT", Catalog::DEFAULT_PRET_ROOT))
     set :network_setup, ENV["CRAFTED_ADVENTURE_WIFI_INTERFACE"] &&
                         NetworkSetup.new(interface: ENV.fetch("CRAFTED_ADVENTURE_WIFI_INTERFACE"))
     set :network_password, ENV["CRAFTED_ADVENTURE_NETWORK_PASSWORD"]
@@ -65,6 +67,12 @@ module CraftedAdventureLoader
 
         headers "WWW-Authenticate" => 'Basic realm="Network setup"'
         halt 401, "Network setup authentication required"
+      end
+
+      def member_icon(member, game)
+        species = member.fetch(:record)[0, 2].to_i(16)
+        pokemon = catalog(game)&.fetch(:pokemon)&.find { |entry| entry[:id] == species }
+        settings.sprites.icon(pokemon) if pokemon
       end
 
       def record_summary(member, game = nil)
@@ -126,6 +134,13 @@ module CraftedAdventureLoader
     post "/network/confirm" do
       settings.network_setup.confirm
       redirect "/network", 303
+    end
+
+    get "/sprites/*" do |asset|
+      path = settings.sprites.file(asset)
+      halt 404 unless path
+
+      send_file path, type: "image/png"
     end
 
     get "/" do
