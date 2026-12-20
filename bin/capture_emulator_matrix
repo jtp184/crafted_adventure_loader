@@ -1,0 +1,106 @@
+#!/usr/bin/env ruby
+
+require "csv"
+require "fileutils"
+require "open3"
+require "tmpdir"
+require_relative "../lib/crafted_adventure_loader"
+
+module CraftedAdventureLoader
+  class EmulatorMatrix
+    SEND = 0xc800
+    RECEIVE = 0xcb00
+    RETURN = 0xc000
+    Endpoint = Struct.new(:rom, :symbols)
+
+    def initialize(probe, roots)
+      @probe = File.expand_path(probe)
+      @roots = GAMES.values.uniq.zip(roots).to_h
+      @destination = File.expand_path("../local/emulator/traces", __dir__)
+    end
+
+    def capture
+      FileUtils.mkdir_p(@destination)
+      Dir.mktmpdir("crafted-adventure-link") do |directory|
+        LinkMode.matrix.each do |mode|
+          games = [mode.handheld, mode.appliance]
+          left, right = games.map { |game| endpoint(game) }
+          phases = [2, 1].map { |role| frame(mode, role) }
+          %i[random party patches].each do |phase|
+            outgoing, incoming = phases.map { |frame| frame.public_send(phase) }
+            trace = exchange(directory, left, right, outgoing, incoming)
+            verify_trace(trace, outgoing, incoming)
+            File.write(File.join(@destination, "#{games.join('-')}-#{phase}.csv"), trace)
+          end
+          puts "#{games.join(' / ')}: linked random, party and patch transfers passed"
+        end
+      end
+    end
+
+    private
+
+    def endpoint(game)
+      basename = File.join(@roots.fetch(GAMES.fetch(game)), "poke#{game}")
+      addresses = File.readlines("#{basename}.sym").filter_map do |line|
+        match = line.match(/^([\da-f]+):([\da-f]+) (\S+)$/i)
+        [match[3], match[2].to_i(16)] if match
+      end.to_h
+      Endpoint.new("#{basename}.gbc", addresses)
+    end
+
+    def frame(mode, role)
+      game = mode.gen1_wire? ? :red : :crystal
+      codec = RecordCodec.new(game: game, kind: :party)
+      species = mode.gen1_wire? ? 153 : 1
+      fields = codec.decode("\0" * codec.length).merge(species: species, level: 10 + role, ot_id: 0x1200 | role)
+      fields[:pp][0] = { remaining: 62, ups: 3 }
+      name = [0x80 + role, *[0x50] * 10].pack("C*")
+      member = PartyPacket::Member.new(species: species, record: codec.encode(fields), ot: name, nickname: name)
+      party = PartyPacket::Party.new(trainer_name: name, trainer_id: 0xfefe - role * 256, members: [member] * 6)
+      LinkExchange.new(mode).encode(party, random: (1..10).map { |number| number + role }.pack("C*"))
+    end
+
+    def exchange(directory, left, right, outgoing, incoming)
+      paths = ["left", "right"].map { |side| File.join(directory, side) }
+      write_setup(paths[0], left, outgoing, 2)
+      write_setup(paths[1], right, incoming, 1)
+      trace, error, status = Open3.capture3(@probe, left.rom, paths[0], right.rom, paths[1])
+      raise error unless status.success?
+
+      trace
+    end
+
+    def write_setup(path, endpoint, bytes, clock_role)
+      symbols = endpoint.symbols
+      send = symbols.fetch("hSerialSend") { symbols.fetch("hSerialSendData") }
+      pokes = {
+        symbols.fetch("hSerialConnectionStatus") => clock_role,
+        send => 0xfe,
+        0xff01 => 0xfd, 0xff02 => clock_role == 1 ? 0x80 : 0x01, 0xffff => 8
+      }
+      bytes.each_byte.with_index { |byte, index| pokes[SEND + index] = byte }
+      File.open(path, "w") do |file|
+        pokes.each { |address, value| file.puts("poke %x %x" % [address, value]) }
+        file.puts("hl %x" % SEND, "bc %x" % bytes.bytesize, "de %x" % RECEIVE)
+        file.puts("link 0 %x %x" % [symbols.fetch("Serial_ExchangeBytes"), RETURN])
+      end
+    end
+
+    def verify_trace(trace, outgoing, incoming)
+      rows = CSV.parse(trace, headers: true)
+      # The ISR has a one-byte send pipeline. The two initial FD bytes align the
+      # send streams, with the final buffer byte queued after the last clock.
+      [[outgoing, "outgoing"], [incoming, "incoming"]].each do |expected, column|
+        bytes = [rows.map { |row| row.fetch(column) }.join].pack("H*")
+        aligned = "\xfd\xfd".b + expected.byteslice(0...-1)
+        next if bytes == aligned
+
+        offset = bytes.bytes.each_index.find { |index| bytes.getbyte(index) != aligned.getbyte(index) }
+        raise "Linked #{column} stream differed at byte #{offset || bytes.bytesize}"
+      end
+    end
+  end
+end
+
+abort "Usage: bin/capture_emulator_matrix PROBE POKERED POKEGOLD POKECRYSTAL" unless ARGV.size == 4
+CraftedAdventureLoader::EmulatorMatrix.new(ARGV.first, ARGV.drop(1)).capture
