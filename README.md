@@ -5,7 +5,7 @@ Pokémon Cable Club. It brings trainer profiles, team building, trades, and a
 persistent collection together in one portal designed for a Raspberry Pi and
 Game Boy link cable.
 
-![Trade Center showing both parties and an offer ready to confirm](docs/screenshots/02-trade-offer.png)
+![Trade Center showing the outgoing and incoming Pokémon, both parties, and their icons](docs/screenshots/02-trade-offer.png)
 
 ## Get started
 
@@ -62,11 +62,13 @@ or checkout is missing.
 
 | Pokémon builder | Completed trades |
 | --- | --- |
-| ![Pokémon builder with editable record fields and a shiny preset](docs/screenshots/01-pokemon-builder.png) | ![Final party and two saved trade receipts](docs/screenshots/03-completed-trades.png) |
+| ![Pokémon builder showing a Charmander sprite preview, editable record fields, and the team draft](docs/screenshots/01-pokemon-builder.png) | ![Final party and two trade receipts with Pokémon icons](docs/screenshots/03-completed-trades.png) |
 | **Collection** | **Mobile reconciliation** |
-| ![Collection and teams saved in the portal](docs/screenshots/04-collection.png) | ![Mobile portal asking the player to reconcile an interrupted trade](docs/screenshots/05-mobile-reconciliation.png) |
+| ![Trade dashboard showing saved teams, trainer portraits, and collection icons](docs/screenshots/04-collection.png) | ![Mobile trade screen showing the Pokémon involved and both outcome buttons](docs/screenshots/05-mobile-reconciliation.png) |
 
-[View an emulator capture replay receipt](docs/screenshots/06-emulator-capture-receipt.png)
+### Emulator capture replay
+
+![Trade history showing the receipt from an emulator capture replay](docs/screenshots/06-emulator-capture-receipt.png)
 
 ## Deploy the portal
 
