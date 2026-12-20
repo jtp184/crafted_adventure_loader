@@ -1,3 +1,5 @@
+require "digest/sha1"
+
 require "open3"
 
 module CraftedAdventureLoader
@@ -37,11 +39,17 @@ module CraftedAdventureLoader
 
       {
         game: game, language: "en", checkout: checkout, revision: revision.strip,
+        rom_sha1: rom_sha1(source, game),
         species: species.map.with_index(1) do |name, index|
           { table_index: index, id: index & 0xff, name: name }
         end,
-        charmap: entries
+        charmap: entries, **GameData.new(source, gen1: checkout == "pokered").import
       }
     end
+    def self.rom_sha1(source, game)
+      path = File.join(source, "poke#{game}.gbc")
+      Digest::SHA1.file(path).hexdigest if File.file?(path)
+    end
+    private_class_method :rom_sha1
   end
 end

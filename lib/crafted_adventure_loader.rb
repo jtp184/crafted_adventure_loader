@@ -5,6 +5,9 @@ module CraftedAdventureLoader
   }.freeze
 end
 
+require_relative "crafted_adventure_loader/game_data"
 require_relative "crafted_adventure_loader/catalog"
 require_relative "crafted_adventure_loader/record_codec"
 require_relative "crafted_adventure_loader/name_codec"
+require_relative "crafted_adventure_loader/stats"
+require_relative "crafted_adventure_loader/time_capsule"
