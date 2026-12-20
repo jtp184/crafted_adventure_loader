@@ -40,6 +40,7 @@ module CraftedAdventureLoader
       pending = learn_level_moves(record, target)
       result = member.merge(record: @codec.encode(record).unpack1("H*"),
                             nickname: nickname, pre_evolution_record: member.fetch(:record))
+      result[:species] = target.fetch(:id) if result.key?(:species)
       pending.empty? ? result : result.merge(pending_moves: pending)
     end
 

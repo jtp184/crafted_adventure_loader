@@ -1,0 +1,58 @@
+#!/usr/bin/env ruby
+
+require "fileutils"
+require "json"
+require_relative "../lib/crafted_adventure_loader"
+require_relative "../lib/crafted_adventure_loader/emulator_transport"
+require_relative "../lib/crafted_adventure_loader/trade_store"
+
+abort "Usage: bin/exchange_emulator_peer SESSION_ID PEER_TEAM_ID PROBE POKERED POKEGOLD POKECRYSTAL" unless ARGV.size == 6
+id = Integer(ARGV[0], 10)
+team_id = Integer(ARGV[1], 10)
+probe = ARGV[2]
+loader = CraftedAdventureLoader
+path = ENV.fetch("CRAFTED_ADVENTURE_DB", File.expand_path("../local/trades.sqlite3", __dir__))
+catalog_dir = ENV.fetch("CRAFTED_ADVENTURE_CATALOGS", File.expand_path("../local/catalogs", __dir__))
+abort "Portal database does not exist: #{path}" unless File.file?(path)
+
+def wire_party(members, trainer, catalog_dir, game)
+  loader = CraftedAdventureLoader
+  catalog = JSON.parse(File.read(File.join(catalog_dir, "#{game}.json")), symbolize_names: true)
+  name = loader::NameCodec.new(catalog.fetch(:charmap)).encode(trainer.fetch(:name))
+  roster = members.map do |entry|
+    record, ot, nickname = entry.values_at(:record, :ot, :nickname).map { |hex| [hex].pack("H*") }
+    loader::PartyPacket::Member.new(record: record, ot: ot, nickname: nickname,
+                                   species: entry.fetch(:species, record.getbyte(0)))
+  end
+  loader::PartyPacket::Party.new(trainer_name: name, trainer_id: trainer.fetch(:trainer_id), members: roster)
+end
+
+store = loader::TradeStore.new(path)
+begin
+  session = store.session(id)
+  peer_team = store.teams.find { |entry| entry[:id] == team_id } || abort("Unknown peer team")
+  mode = loader::LinkMode.new(handheld: session.fetch(:remote_game), appliance: session.fetch(:game))
+  abort "This runner supports native pairings" if mode.conversion?
+  abort "Peer team must use #{mode.handheld}" unless peer_team.fetch(:game) == mode.handheld.to_s
+  abort "Session must be ready for another exchange" unless session.fetch(:phase) == "ready"
+
+  peer = wire_party(peer_team.fetch(:party), { name: "PEER", trainer_id: 0 }, catalog_dir, mode.handheld)
+  local = wire_party(session.fetch(:party), session.fetch(:trainer), catalog_dir, mode.appliance)
+  exchange = loader::LinkExchange.new(mode)
+  emulator = loader::EmulatorTransport.new(probe: probe, roots: loader::GAMES.values.uniq.zip(ARGV.drop(3)).to_h)
+  traces = emulator.exchange_frames(mode,
+                                    handheld_frame: exchange.encode(peer, random: (1..10).to_a.pack("C*")),
+                                    appliance_frame: exchange.encode(local, random: (11..20).to_a.pack("C*")))
+  trace_dir = File.expand_path("../local/emulator/session-#{id}", __dir__)
+  FileUtils.mkdir_p(trace_dir)
+  trace_paths = traces.to_h do |phase, csv|
+    filename = File.join(trace_dir, "revision-#{session.fetch(:revision)}-#{phase}.csv")
+    File.write(filename, csv)
+    [phase, filename]
+  end
+  decoded = loader::FrameReplay.new(mode).peer(**trace_paths)
+  store.attach_replay_peer(id, revision: session.fetch(:revision), peer: decoded)
+  puts "Exchanged #{local.members.size} local and #{decoded.fetch(:members).size} peer Pokémon"
+ensure
+  store.close
+end

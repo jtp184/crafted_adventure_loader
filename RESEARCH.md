@@ -76,6 +76,8 @@ Paths below are relative to pokecrystal at the revision above.
   live confirmation and saving are still unverified. The Silver browser
   workflow replays captured random, party and patch streams, then checks
   that the resulting receipt preserves the decoded record and OT fields.
+  Two consecutive Silver exchanges also verified that the updated portal
+  party was transmitted on the second pass and both receipts persisted.
 - Physical exchanges, clock negotiation and Linux GPIO timing are unverified
   for all 25 ordered game pairs. Start with the five Silver bench cases below.
 

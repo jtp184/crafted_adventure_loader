@@ -23,10 +23,11 @@ RSpec.describe CraftedAdventureLoader::TradeEvolution do
     effect = CraftedAdventureLoader::TradeEvolution.new(catalog)
     codec = CraftedAdventureLoader::RecordCodec.new(game: :crystal, kind: :party)
     fields = codec.decode("\0" * 48).merge(species: 95, item: 143, level: 50, hp: 80, max_hp: 95, moves: [1, 2, 3, 0])
-    member = { record: codec.encode(fields).unpack1("H*"), ot: "50" * 11, nickname: "50" * 11 }
+    member = { species: 95, record: codec.encode(fields).unpack1("H*"), ot: "50" * 11, nickname: "50" * 11 }
     expect(effect.apply(member, room: "time_capsule")).to eq(member)
 
     evolved = effect.apply(member, room: "trade_center")
+    expect(evolved.fetch(:species)).to eq(208)
     expect(evolved.fetch(:pre_evolution_record)).to eq(member.fetch(:record))
     expect(evolved.fetch(:ot)).to eq(member.fetch(:ot))
     result = codec.decode([evolved.fetch(:record)].pack("H*"))

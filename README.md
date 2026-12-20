@@ -124,6 +124,22 @@ The Chromium suite can use the actual Silver capture in its replay example.
 SILVER_REPLAY_TRACE=local/emulator/traces/silver-silver BROWSER_SPECS=1 bundle exec rspec
 ```
 
+To send the portal's current party through the ROM's serial routine, create
+a second saved team for the peer game and pass both IDs to the emulator
+runner. The portal URL contains the session ID. The peer team ID is the
+value of its option in the team selector.
+
+```sh
+bin/exchange_emulator_peer SESSION_ID PEER_TEAM_ID ./local/emulator/sameboy_probe \
+  local/build/pokered local/build/pokegold ../../pret/pokecrystal
+```
+
+Run the command again after completing a replay trade to exchange the current
+working party. The runner compares both directions and attaches the peer data
+only if the session revision still matches. It uses the ROM serial routines
+with a supplied peer team and leaves the menus and save routines out of the
+exchange.
+
 ### Appliance deployment
 
 `deploy/crafted-adventure-loader.service` and `deploy/puma.rb` provide a
