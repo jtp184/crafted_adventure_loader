@@ -1,0 +1,18 @@
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #172a25; background: #eef4ee; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #17392e; padding: 1rem max(1rem, calc((100% - 66rem) / 2)); }
+header a { color: #fff; font-weight: 700; text-decoration: none; }
+main { width: min(66rem, 100% - 2rem); margin: 2rem auto; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; }
+section { padding: 1.25rem; background: white; border: 1px solid #cad8cc; border-radius: .75rem; }
+h1, h2 { margin-top: 0; line-height: 1.2; }
+section h1, h2 { font-size: 1.35rem; }
+label { display: block; font-weight: 600; margin-bottom: .8rem; }
+input, select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem; border: 1px solid #798d81; border-radius: .35rem; font: inherit; color: inherit; }
+textarea { font-family: monospace; }
+button { margin: 0 .35rem .35rem 0; padding: .55rem .8rem; background: #245943; color: white; border: 1px solid #245943; border-radius: .35rem; font: inherit; cursor: pointer; }
+.secondary { background: white; color: #245943; }
+a { color: #245943; }
+li + li { margin-top: .35rem; }
+:focus-visible { outline: 3px solid #db9d33; outline-offset: 3px; }

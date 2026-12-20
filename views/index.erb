@@ -1,0 +1,78 @@
+<div class="grid">
+  <section>
+    <h1>Start a trade session</h1>
+    <% if @trainers.empty? || @teams.empty? %>
+      <p>Create a trainer and a team to open a session.</p>
+    <% else %>
+      <form method="post" action="/sessions">
+        <label>Trainer
+          <select name="trainer">
+            <% @trainers.each do |trainer| %>
+              <option value="<%= trainer[:id] %>"><%= h(trainer[:name]) %> · <%= trainer[:trainer_id] %></option>
+            <% end %>
+          </select>
+        </label>
+        <label>Team
+          <select name="team">
+            <% @teams.each do |team| %>
+              <option value="<%= team[:id] %>"><%= h(team[:name]) %> · <%= h(team[:game].capitalize) %></option>
+            <% end %>
+          </select>
+        </label>
+        <label>Handheld game
+          <select name="remote_game">
+            <% CraftedAdventureLoader::GAMES.each_key do |game| %>
+              <option><%= h(game) %></option>
+            <% end %>
+          </select>
+        </label>
+        <button>Open session</button>
+      </form>
+    <% end %>
+  </section>
+  <section>
+    <h2>Trainer profiles</h2>
+    <form method="post" action="/trainers">
+      <label>Name <input name="name" required></label>
+      <label>Trainer ID <input name="trainer_id" type="number" min="0" max="65535" required></label>
+      <label>Portal sprite
+        <select name="sprite"><option value="classic">Classic</option><option value="johto">Johto</option></select>
+      </label>
+      <button>Save trainer</button>
+    </form>
+  </section>
+  <section>
+    <h2>Save a team</h2>
+    <form method="post" action="/teams">
+      <label>Team name <input name="name" required></label>
+      <label>Game
+        <select name="game">
+          <% CraftedAdventureLoader::GAMES.each_key do |game| %>
+            <option><%= h(game) %></option>
+          <% end %>
+        </select>
+      </label>
+      <label>Party JSON
+        <textarea name="party" rows="5" required aria-describedby="party-help"></textarea>
+      </label>
+      <p id="party-help">Enter one to six Pokémon with hex-encoded <code>record</code>, <code>ot</code>, and <code>nickname</code> fields.</p>
+      <button>Save team</button>
+    </form>
+  </section>
+  <section>
+    <h2>Sessions</h2>
+    <% if @sessions.empty? %><p>No sessions yet.</p><% end %>
+    <ul>
+      <% @sessions.reverse_each do |trade| %>
+        <li><a href="/sessions/<%= trade[:id] %>"><%= h(trade[:trainer][:name]) %> · <%= h(trade[:remote_game].capitalize) %></a> · <%= h(trade[:phase].capitalize) %></li>
+      <% end %>
+    </ul>
+    <h2>Collection</h2>
+    <% if @collection.empty? %><p>No archived parties yet.</p><% end %>
+    <ul>
+      <% @collection.each do |entry| %>
+        <li><%= h(record_summary(entry[:pokemon])) %></li>
+      <% end %>
+    </ul>
+  </section>
+</div>

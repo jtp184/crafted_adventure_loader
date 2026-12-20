@@ -1,0 +1,102 @@
+<h1><%= h(@trade[:room].split("_").map(&:capitalize).join(" ")) %></h1>
+<p><%= h(@trade[:trainer][:name]) %> · <%= h(@trade[:game].capitalize) %> ↔ <%= h(@trade[:remote_game].capitalize) %> · <%= h(@trade[:phase].capitalize) %></p>
+<% if settings.simulation %><p>Simulation mode</p><% end %>
+
+<div class="grid">
+  <section>
+    <h2>Your party</h2>
+    <ol>
+      <% @trade[:party].each do |member| %>
+        <li><%= h(record_summary(member)) %></li>
+      <% end %>
+    </ol>
+    <% if @trade[:peer_party] %>
+      <h2>Peer party</h2>
+      <ol>
+        <% @trade[:peer_party].each do |member| %>
+          <li><%= h(record_summary(member)) %></li>
+        <% end %>
+      </ol>
+    <% end %>
+    <% if @trade[:incoming] %>
+      <p>Offering slot <%= @trade[:outgoing_slot] + 1 %> for <%= h(record_summary(@trade[:incoming])) %>.</p>
+      <% if @trade[:warnings]&.any? %>
+        <ul>
+          <% @trade[:warnings].each do |warning| %>
+            <li><%= h(warning.tr("_", " ").capitalize) %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    <% end %>
+  </section>
+
+  <section>
+    <h2>Trade controls</h2>
+    <% base = "/sessions/#{@trade[:id]}" %>
+    <% case @trade[:phase]
+       when "ready" %>
+      <% if settings.simulation %>
+        <form method="post" action="<%= base %>/offer">
+          <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
+          <label>Your slot
+            <select name="slot">
+              <% @trade[:party].each_index do |slot| %><option value="<%= slot %>"><%= slot + 1 %></option><% end %>
+            </select>
+          </label>
+          <label>Peer slot
+            <select name="peer_slot">
+              <% 6.times do |slot| %><option value="<%= slot %>"><%= slot + 1 %></option><% end %>
+            </select>
+          </label>
+          <label>Peer party JSON <textarea name="peer_party" rows="4" required></textarea></label>
+          <button>Stage offer</button>
+        </form>
+      <% else %>
+        <p>Waiting for a peer offer.</p>
+      <% end %>
+    <% when "offered" %>
+      <form method="post">
+        <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
+        <button formaction="<%= base %>/confirm">Confirm offer</button>
+        <button class="secondary" formaction="<%= base %>/cancel">Cancel offer</button>
+      </form>
+    <% when "confirmed" %>
+      <% if settings.simulation %>
+        <form method="post" action="<%= base %>/complete">
+          <input type="hidden" name="trade_number" value="<%= @trade[:trade_number] + 1 %>">
+          <button>Simulate completion</button>
+        </form>
+      <% else %>
+        <p>Waiting for the peer to complete the trade.</p>
+      <% end %>
+    <% when "uncertain" %>
+      <p>Check the handheld party before recording the outcome.</p>
+      <form method="post" action="<%= base %>/reconcile">
+        <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
+        <button name="outcome" value="completed">Trade completed</button>
+        <button class="secondary" name="outcome" value="failed">Trade failed</button>
+      </form>
+    <% when "closed" %>
+      <form method="post" action="<%= base %>/save">
+        <label>Final team name <input name="name" required></label>
+        <button>Save as team</button>
+      </form>
+    <% end %>
+    <% if %w[ready offered confirmed].include?(@trade[:phase]) %>
+      <form method="post" action="<%= base %>/disconnect">
+        <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
+        <button class="secondary">End session</button>
+      </form>
+    <% end %>
+  </section>
+
+  <section>
+    <h2>Trade history</h2>
+    <% if @receipts.empty? %><p>No completed trades.</p><% end %>
+    <ol>
+      <% @receipts.each do |receipt| %>
+        <li value="<%= receipt[:trade_number] %>"><%= h(record_summary(receipt[:pokemon])) %></li>
+      <% end %>
+    </ol>
+  </section>
+</div>
