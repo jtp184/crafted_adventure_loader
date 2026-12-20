@@ -1,0 +1,19 @@
+<h1>Network setup</h1>
+<section>
+  <% if @pending %>
+    <p>Reconnect to the new network and open this page again. Confirm within two minutes to keep the connection.</p>
+    <form method="post" action="/network/confirm">
+      <button>Keep this network</button>
+    </form>
+  <% else %>
+    <form method="post" action="/network/switch">
+      <label>Connection mode
+        <select name="mode"><option value="wifi">Join Wi-Fi</option><option value="access_point">Host an access point</option></select>
+      </label>
+      <label>Network name <input name="ssid" maxlength="32" required></label>
+      <label>Wi-Fi password <input name="password" type="password" maxlength="63" autocomplete="new-password"></label>
+      <p>The previous connection returns after two minutes unless you confirm the change.</p>
+      <button>Switch network</button>
+    </form>
+  <% end %>
+</section>

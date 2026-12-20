@@ -1,7 +1,7 @@
 :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172a25; background: #eef4ee; }
 * { box-sizing: border-box; }
 body { margin: 0; }
-header { background: #17392e; padding: 1rem max(1rem, calc((100% - 66rem) / 2)); }
+header { display: flex; justify-content: space-between; gap: 1rem; background: #17392e; padding: 1rem max(1rem, calc((100% - 66rem) / 2)); }
 header a { color: #fff; font-weight: 700; text-decoration: none; }
 main { width: min(66rem, 100% - 2rem); margin: 2rem auto; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; }

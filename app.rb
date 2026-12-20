@@ -2,6 +2,7 @@ require "fileutils"
 require "sinatra/base"
 require_relative "lib/crafted_adventure_loader"
 require_relative "lib/crafted_adventure_loader/trade_store"
+require_relative "lib/crafted_adventure_loader/network_setup"
 
 module CraftedAdventureLoader
   class Portal < Sinatra::Base
@@ -9,6 +10,9 @@ module CraftedAdventureLoader
     set :database_path, ENV.fetch("CRAFTED_ADVENTURE_DB", File.join(__dir__, "local/trades.sqlite3"))
     set :simulation, ENV["CRAFTED_ADVENTURE_SIMULATION"] == "1"
     set :catalog_path, ENV.fetch("CRAFTED_ADVENTURE_CATALOGS", File.join(__dir__, "local/catalogs"))
+    set :network_setup, ENV["CRAFTED_ADVENTURE_WIFI_INTERFACE"] &&
+                        NetworkSetup.new(interface: ENV.fetch("CRAFTED_ADVENTURE_WIFI_INTERFACE"))
+    set :network_password, ENV["CRAFTED_ADVENTURE_NETWORK_PASSWORD"]
 
     configure do
       FileUtils.mkdir_p(File.dirname(settings.database_path))
@@ -45,6 +49,19 @@ module CraftedAdventureLoader
         end
       end
 
+      def authorize_network!
+        halt 404 unless settings.network_setup && settings.network_password && !settings.network_password.empty?
+
+        auth = Rack::Auth::Basic::Request.new(request.env)
+        if auth.provided? && auth.basic? && auth.credentials.first == "admin" &&
+           Rack::Utils.secure_compare(auth.credentials.last, settings.network_password)
+          return
+        end
+
+        headers "WWW-Authenticate" => 'Basic realm="Network setup"'
+        halt 401, "Network setup authentication required"
+      end
+
       def record_summary(member, game = nil)
         species = member.fetch(:record)[0, 2].to_i(16)
         data = game && catalog(game)
@@ -76,6 +93,34 @@ module CraftedAdventureLoader
     error TradeStore::Conflict do
       status 409
       h(env.fetch("sinatra.error").message)
+    end
+
+    error NetworkSetup::Error do
+      status 503
+      h(env.fetch("sinatra.error").message)
+    end
+
+    before "/network*" do
+      authorize_network!
+      if request.post? && request.env["HTTP_ORIGIN"] != request.base_url
+        halt 403, "Open network setup in the portal to submit changes"
+      end
+    end
+
+    get "/network" do
+      @pending = settings.network_setup.pending?
+      erb :network
+    end
+
+    post "/network/switch" do
+      settings.network_setup.switch(mode: params.fetch("mode"), ssid: params.fetch("ssid"),
+                                    password: params.fetch("password"))
+      redirect "/network", 303
+    end
+
+    post "/network/confirm" do
+      settings.network_setup.confirm
+      redirect "/network", 303
     end
 
     get "/" do

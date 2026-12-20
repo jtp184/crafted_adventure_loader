@@ -7,7 +7,10 @@
   <link rel="stylesheet" href="/portal.css">
 </head>
 <body>
-  <header><a href="/">Crafted Adventure Loader</a></header>
+  <header>
+    <a href="/">Crafted Adventure Loader</a>
+    <% if settings.network_setup && settings.network_password %><a href="/network">Network setup</a><% end %>
+  </header>
   <main><%= yield %></main>
 </body>
 </html>
