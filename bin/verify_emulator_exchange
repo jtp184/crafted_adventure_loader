@@ -1,0 +1,142 @@
+#!/usr/bin/env ruby
+
+require "open3"
+require_relative "../lib/crafted_adventure_loader"
+
+module CraftedAdventureLoader
+  class EmulatorExchangeCheck
+    def initialize(game, checkout, probe, mode = "native")
+      @game = game
+      @rom = File.join(checkout, "poke#{game}.gbc")
+      @probe = probe
+      @checkout = checkout
+      @capsule = mode == "time_capsule"
+      raise ArgumentError, "Expected native or time_capsule" unless %w[native time_capsule].include?(mode)
+
+      @gen1 = GAMES.fetch(game.to_sym) == "pokered"
+      @symbols = File.readlines(File.join(checkout, "poke#{game}.sym")).filter_map do |line|
+        match = line.match(/^([\da-f]+):([\da-f]+) (\S+)$/i)
+        [match[3], [match[1].to_i(16), match[2].to_i(16)]] if match
+      end.to_h
+    end
+
+    def verify!
+      @instructions = []
+      packet = PartyPacket
+      codec = RecordCodec.new(game: @game, kind: :party)
+      name = "\x80\x81".b + "\x50" * 9
+      fields = codec.decode("\0" * codec.length).merge(species: @gen1 ? 153 : 1, level: 12,
+                                                        ot_id: 0xbeef, experience: 125, dvs: [10] * 4)
+      fields[:pp][0] = { remaining: 62, ups: 3 }
+      record = codec.encode(fields)
+      member = packet::Member.new(species: fields.fetch(:species), record: record, ot: name, nickname: name)
+      party = packet::Party.new(trainer_name: name, trainer_id: @gen1 ? nil : 0xfefe,
+                               members: [member] * PartyPacket::SLOT_COUNT)
+      mode = LinkMode.new(handheld: @game, appliance: @capsule ? :red : @game)
+      exchange = LinkExchange.new(mode)
+      wire_party = @capsule ? converted_party(party) : party
+      frame = exchange.encode(wire_party, random: "\0" * 10)
+
+      poke("wPlayerName", name)
+      poke("wPartyCount", [6, *party.members.map(&:species), 255].pack("C*"))
+      poke("wPartyMons", record * 6)
+      if @gen1
+        prepare_gen1(name, frame)
+      else
+        prepare_gen2(name, frame)
+      end
+      expected = [frame.party, frame.patches, frame.mail].compact
+      expected << prepare_inverse_conversion(wire_party) if @capsule
+      output, error, status = Open3.capture3(@probe, @rom, stdin_data: @instructions.join("\n") + "\n")
+      raise error unless status.success?
+
+      actual = output.lines.map { |line| [line.strip].pack("H*") }
+      verify_buffers(expected, actual)
+      label = @capsule ? "Time Capsule" : "native"
+      detail = @capsule ? " and inverse conversion" : (", including mail" if frame.mail)
+      puts "#{@game} (#{label}): SameBoy cartridge party and patch buffers#{detail} match"
+    end
+
+    private
+
+    def converted_party(party)
+      raise ArgumentError, "Select a Gen II game for the Time Capsule ROM probe" if @gen1
+
+      @conversion = TimeCapsule.new(gen1: Catalog.import(:red),
+                                   gen2: Catalog.import(@game, pret_root: File.dirname(File.expand_path(@checkout))))
+      members = party.members.map do |member|
+        converted = @conversion.to_gen1(member.record).converted
+        PartyPacket::Member.new(species: converted.getbyte(0), record: converted,
+                                ot: member.ot, nickname: member.nickname)
+      end
+      PartyPacket::Party.new(trainer_name: party.trainer_name, members: members)
+    end
+
+    def prepare_inverse_conversion(party)
+      # The original Red catch rate deliberately exercises a Teru-sama replacement.
+      records = party.members.map do |member|
+        record = member.record.dup
+        record.setbyte(7, 25)
+        record
+      end
+      input = records.join + party.members.map(&:ot).join + party.members.map(&:nickname).join
+      poke("wLinkData", input)
+      @instructions << "hl %x" % address("wLinkData")
+      run("Link_ConvertPartyStruct1to2")
+      expected = records.map { |record| @conversion.to_gen2(record).converted }.join
+      dump("wOTPartyMon1Species", expected.bytesize)
+      expected
+    end
+
+    def verify_buffers(expected, actual)
+      raise "Wrong number of emulator buffers" unless expected.size == actual.size
+
+      expected.zip(actual, ["party", "patches", @capsule ? "inverse conversion" : "mail"]).each do |wanted, observed, label|
+        next if wanted == observed
+
+        index = wanted.bytes.each_index.find { |offset| wanted.getbyte(offset) != observed.getbyte(offset) }
+        raise "#{@game} #{label} differs at byte #{index}: expected #{wanted.getbyte(index)}, got #{observed.getbyte(index)}"
+      end
+    end
+
+    def address(symbol) = @symbols.fetch(symbol).last
+
+    def poke(symbol, bytes)
+      start = address(symbol)
+      bytes.each_byte.with_index { |byte, index| @instructions << "poke %x %x" % [start + index, byte] }
+    end
+
+    def dump(symbol, length)
+      @instructions << "dump %x %x" % [address(symbol), length]
+    end
+
+    def run(symbol, stop = 0xc000)
+      @instructions << "run %x %x %x" % [*@symbols.fetch(symbol), stop]
+    end
+
+    def prepare_gen1(name, frame)
+      poke("wPartyMonOT", name * 6)
+      poke("wPartyMonNicks", name * 6)
+      poke("hLoadedROMBank", "\x01")
+      run("CableClub_DoBattleOrTradeAgain", address("Serial_SyncAndExchangeNybble"))
+      dump("wSerialPlayerDataBlock", frame.party.bytesize)
+      dump("wSerialPartyMonsPatchList", frame.patches.bytesize)
+    end
+
+    def prepare_gen2(name, frame)
+      poke("wPartyMonOTs", name * 6)
+      poke("wPartyMonNicknames", name * 6)
+      poke("wPlayerID", "\xfe\xfe".b)
+      poke("hROMBank", "\x0a")
+      poke("wLinkMode", @capsule ? "\x01" : "\x02")
+      run(@capsule ? "Link_PrepPartyData_Gen1" : "Link_PrepPartyData_Gen2")
+      run("FixDataForLinkTransfer")
+      dump("wLinkData", frame.party.bytesize)
+      dump("wPlayerPatchLists", frame.patches.bytesize)
+      dump("wLinkPlayerMail", frame.mail.bytesize) if frame.mail
+    end
+  end
+end
+
+abort "Usage: bin/verify_emulator_exchange GAME CHECKOUT PROBE [time_capsule]" unless ARGV.size.between?(3, 4)
+CraftedAdventureLoader::EmulatorExchangeCheck.new(*ARGV).verify!
