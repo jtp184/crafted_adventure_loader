@@ -136,7 +136,7 @@ button:disabled { background: #34465b; color: #b1bfd0; cursor: default; }
 
 .session-list { list-style: none; padding: 0; margin-bottom: 0; }
 .session-list li + li { margin-top: .5rem; }
-.session-list a, .choice, .record-list li, .empty {
+.session-list a, .sprite-tile, .record-list li, .empty {
   border: 1px solid var(--line);
   border-radius: .5rem;
   background: var(--inset);
@@ -157,13 +157,41 @@ button:disabled { background: #34465b; color: #b1bfd0; cursor: default; }
 .record-list li { padding: .7rem .8rem; overflow-wrap: anywhere; }
 .record-list li::marker { color: var(--accent); font-weight: 750; }
 .record-list li + li { margin-top: .5rem; }
-.profiles { list-style: none; }
 .record-list + h3 { margin-top: 1.35rem; }
 fieldset { padding: 0; margin: 0 0 1rem; border: 0; min-width: 0; }
 legend { padding: 0; }
-.choice { display: flex; align-items: center; gap: .65rem; margin-bottom: .4rem; padding: .65rem; cursor: pointer; overflow-wrap: anywhere; }
-.choice input { flex: none; width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; accent-color: var(--accent); }
-.choice:has(:checked) { border-color: var(--accent); }
+.sprite-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+  gap: .65rem;
+  padding: 0;
+  list-style: none;
+}
+.sprite-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  margin: 0;
+  padding: .65rem;
+  color: var(--muted);
+  font-size: .8rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.sprite-tile strong { color: #eef5ff; }
+.choice { cursor: pointer; }
+.choice input {
+  align-self: flex-start;
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.choice:has(:checked) { border-color: var(--accent); background: #183b39; color: #eef5ff; }
 .collection-form + .collection-form, .disconnect { border-top: 1px solid var(--line); padding-top: 1rem; }
 .offer { display: grid; gap: .5rem; margin-top: 1rem; }
 .offer > div { display: grid; gap: .15rem; background: var(--inset); padding: .7rem .85rem; border-radius: .5rem; overflow-wrap: anywhere; }
@@ -212,3 +240,4 @@ ul.notice { padding-left: 2rem; }
   width: 5.5rem;
   margin-bottom: .85rem;
 }
+.sprite-tile .sprite-frame { width: min(100%, 4rem); }

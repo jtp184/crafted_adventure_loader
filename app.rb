@@ -69,10 +69,21 @@ module CraftedAdventureLoader
         halt 401, "Network setup authentication required"
       end
 
-      def member_icon(member, game)
+      def member_species(member, game)
         species = member.fetch(:record)[0, 2].to_i(16)
-        pokemon = catalog(game)&.fetch(:pokemon)&.find { |entry| entry[:id] == species }
+        catalog(game)&.fetch(:pokemon)&.find { |entry| entry[:id] == species }
+      end
+
+      def member_icon(member, game)
+        pokemon = member_species(member, game)
         settings.sprites.icon(pokemon) if pokemon
+      end
+
+      def member_portrait(member, game)
+        pokemon = member_species(member, game)
+        return unless pokemon
+
+        settings.sprites.portrait(game, pokemon) || settings.sprites.icon(pokemon)
       end
 
       def record_summary(member, game = nil)

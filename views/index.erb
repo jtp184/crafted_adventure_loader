@@ -70,13 +70,11 @@
     <section class="panel" id="trainers">
       <h2>Trainer profiles</h2>
       <% if @trainers.any? %>
-        <ul class="record-list profiles">
+        <ul class="sprite-grid" role="list">
           <% @trainers.each do |trainer| %>
-            <li>
-              <span class="sprite-row">
-                <%= erb :sprite, locals: { url: settings.sprites.trainer(trainer[:sprite]), size: "icon" }, layout: false %>
-                <span><strong><%= h(trainer[:name]) %></strong> · ID <%= trainer[:trainer_id] %></span>
-              </span>
+            <li class="sprite-tile">
+              <%= erb :sprite, locals: { url: settings.sprites.trainer(trainer[:sprite]), size: "tile" }, layout: false %>
+              <span><strong><%= h(trainer[:name]) %></strong> · ID <%= trainer[:trainer_id] %></span>
             </li>
           <% end %>
         </ul>
@@ -95,6 +93,30 @@
   </div>
   <div class="stack">
     <section class="panel">
+      <h2>Collection</h2>
+      <% if @collection.empty? %><p class="empty">End a session to archive its final party here.</p><% end %>
+      <% @collection.group_by { |entry| entry[:game] }.each do |game, entries| %>
+        <form class="collection-form" method="post" action="/teams/from-collection">
+          <input type="hidden" name="game" value="<%= h(game) %>">
+          <fieldset>
+            <legend><%= h(game.capitalize) %></legend>
+            <p class="help">Choose up to six Pokémon to save as a team.</p>
+            <div class="sprite-grid">
+              <% entries.each do |entry| %>
+                <label class="sprite-tile choice">
+                  <input type="checkbox" name="members[]" value="<%= entry[:id] %>">
+                  <%= erb :sprite, locals: { url: member_portrait(entry[:pokemon], game), size: "tile" }, layout: false %>
+                  <span><%= h(record_summary(entry[:pokemon], game)) %></span>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+          <label>Team name <input name="name" required></label>
+          <button>Save selected Pokémon as team</button>
+        </form>
+      <% end %>
+    </section>
+    <section class="panel">
       <h2>Sessions</h2>
       <% if @sessions.empty? %>
         <p class="empty">Your trade sessions will appear here.</p>
@@ -107,28 +129,6 @@
             </a></li>
           <% end %>
         </ul>
-      <% end %>
-    </section>
-    <section class="panel">
-      <h2>Collection</h2>
-      <% if @collection.empty? %><p class="empty">End a session to archive its final party here.</p><% end %>
-      <% @collection.group_by { |entry| entry[:game] }.each do |game, entries| %>
-        <form class="collection-form" method="post" action="/teams/from-collection">
-          <input type="hidden" name="game" value="<%= h(game) %>">
-          <fieldset>
-            <legend><%= h(game.capitalize) %></legend>
-            <p class="help">Choose up to six Pokémon to save as a team.</p>
-            <% entries.each do |entry| %>
-              <label class="choice">
-                <input type="checkbox" name="members[]" value="<%= entry[:id] %>">
-                <%= erb :sprite, locals: { url: member_icon(entry[:pokemon], game), size: "icon" }, layout: false %>
-                <span><%= h(record_summary(entry[:pokemon], game)) %></span>
-              </label>
-            <% end %>
-          </fieldset>
-          <label>Team name <input name="name" required></label>
-          <button>Save selected Pokémon as team</button>
-        </form>
       <% end %>
     </section>
   </div>

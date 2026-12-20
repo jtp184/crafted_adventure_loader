@@ -64,7 +64,7 @@ or checkout is missing.
 | --- | --- |
 | ![Pokémon builder showing a Charmander sprite preview, editable record fields, and the team draft](docs/screenshots/01-pokemon-builder.png) | ![Final party and two trade receipts with Pokémon icons](docs/screenshots/03-completed-trades.png) |
 | **Collection** | **Mobile reconciliation** |
-| ![Trade dashboard showing saved teams, trainer portraits, and collection icons](docs/screenshots/04-collection.png) | ![Mobile trade screen showing the Pokémon involved and both outcome buttons](docs/screenshots/05-mobile-reconciliation.png) |
+| ![Trade dashboard with selectable Pokémon sprite tiles and trainer portraits](docs/screenshots/04-collection.png) | ![Mobile trade screen showing the Pokémon involved and both outcome buttons](docs/screenshots/05-mobile-reconciliation.png) |
 
 ### Emulator capture replay
 
