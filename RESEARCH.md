@@ -91,9 +91,20 @@ bin/capture_emulator_matrix ./local/emulator/sameboy_probe \
 The matrix command runs each ROM's serial exchange routine in two connected
 SameBoy instances, exchanges random, party and patch buffers in both
 directions, and records 75 CSV traces under `local/emulator/traces/`. It
-starts with fixed clock roles and synthetic buffers. Reception, clock
-negotiation, trade confirmation and post-trade saves still need emulator
-coverage.
+starts with fixed clock roles and synthetic buffers.
+
+The stock menu check boots the Gold or Silver ROMs, seeds two parties and
+clock roles, and enters the Trade Center exchange. It sends joypad input
+through one cancellation and two consecutive trades and compares both games'
+working parties to the bytes saved in SRAM. Logs and serial traces go under
+`local/emulator/menus/`.
+
+```sh
+bin/verify_emulator_trade ./local/emulator/sameboy_probe \
+  silver local/build/pokegold gold local/build/pokegold
+```
+
+See [MILESTONES.md](MILESTONES.md) for coverage and outstanding checks.
 
 ### Replay an emulator peer in the portal
 

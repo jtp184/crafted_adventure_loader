@@ -6,7 +6,9 @@
 | Derived stats, shiny presets and Time Capsule | Implemented. SameBoy routine checks pass in both conversion directions for Gold, Silver and Crystal. |
 | Party, patch, action and mail framing | Implemented and covered by RSpec. Native ROM preparation buffers match for all five games. |
 | SQLite session journal and browser workflows | Implemented for simulation. Chromium verifies cancellation, two consecutive trades, original trainer identity, reusable teams and reconciliation. |
-| Live link session and ordered pairing coverage | All 25 emulator pairs pass isolated serial buffer transfer. Native link captures can drive portal replay offers and receipts. Full linked trades through game menus and a live portal transport are pending. See [RESEARCH.md](RESEARCH.md#verification-status). |
+| Emulator serial buffers | All 25 ordered game pairs pass isolated transfers. Native captures drive portal replay offers and receipts. |
+| Stock cartridge trade menus | All four ordered Gold and Silver pairs passed one cancellation and two consecutive trades. Both games wrote the expected party, OT IDs, OT names, and nicknames to SRAM. The test seeds parties and clock roles directly. Red, Blue, Crystal, Time Capsule menu flows, reception, and reopening a cartridge save remain open. |
+| Live portal transport | The portal exchanges working parties with ROM serial routines and supports replay completion. Browser-driven stock menu negotiation and live completion remain open. |
 | Wi-Fi client and access point | Portal controls and rollback logic implemented. NetworkManager command behavior is covered by a test double. Live deployment is pending. |
 | Appliance service | systemd unit and production Puma configuration verified on the development host. Pi provisioning and reboot checks are pending. |
 | Pi/Pico link transport | Pending first cable connection, timing and load measurements. |
@@ -30,14 +32,15 @@ explicitly simulated peer.
   Blue, Gold, Silver and Crystal, native mail buffers for Gen II, and outbound
   party data plus inverse record conversion for Gold, Silver and Crystal
   Time Capsule. These checks start with synthetic WRAM and exercise specific
-  cartridge routines. Full trades through the reception and console menus
-  still need coverage.
+  cartridge routines. The stock menu check starts at the console exchange
+  with preselected clock roles and uses joypad input for all offers and
+  confirmations.
 - All 25 ordered pairs passed isolated linked-emulator transfers of the
   random, party and patch buffers. The harness connects two emulated Game
   Boys at the serial bit callbacks and enters the ROM serial routines
   directly. It fixes the handheld as clock owner for the trace. Native
-  mail preparation is covered by the single-ROM probe. Menu negotiation,
-  live confirmation and saving are still unverified. The Silver browser
+  mail preparation is covered by the single-ROM probe. Gold and Silver have
+  separate stock menu and SRAM checks. The Silver browser
   workflow replays captured random, party and patch streams, then checks
   that the resulting receipt preserves the decoded record and OT fields.
   Two consecutive Silver exchanges also verified that the updated portal

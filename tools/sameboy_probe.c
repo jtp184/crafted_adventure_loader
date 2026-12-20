@@ -4,20 +4,20 @@
 #include <string.h>
 
 /* Runs selected cartridge routines against synthetic WRAM, with no save loaded. */
-static GB_registers_t *set_entry(GB_gameboy_t *gb, unsigned bank, unsigned entry)
+static GB_registers_t *set_entry(GB_gameboy_t *gb, unsigned bank, unsigned entry, unsigned stack)
 {
     GB_registers_t *registers = GB_get_registers(gb);
     GB_write_memory(gb, 0x2000, bank);
-    registers->sp = 0xdffe;
-    GB_write_memory(gb, 0xdffe, 0);
-    GB_write_memory(gb, 0xdfff, 0xc0);
+    registers->sp = stack;
+    GB_write_memory(gb, stack, 0);
+    GB_write_memory(gb, stack + 1, 0xc0);
     registers->pc = entry;
     return registers;
 }
 
 static int execute(GB_gameboy_t *gb, unsigned bank, unsigned entry, unsigned stop)
 {
-    GB_registers_t *registers = set_entry(gb, bank, entry);
+    GB_registers_t *registers = set_entry(gb, bank, entry, 0xdffe);
     for (unsigned i = 0; i < 2000000; i++) {
         if (registers->pc == stop) return 0;
         GB_run(gb);
@@ -50,14 +50,40 @@ static GB_gameboy_t *open_game(const char *rom)
     return gb;
 }
 
-static int configure(GB_gameboy_t *gb, FILE *input, unsigned *stop)
+enum {
+    FRAME_TICKS = 140448,
+    PRESS_TICKS = 2 * FRAME_TICKS,
+    RELEASE_TICKS = 3 * FRAME_TICKS
+};
+
+typedef struct {
+    unsigned bank, address, mask;
+} Input;
+
+typedef struct {
+    Input inputs[64];
+    unsigned count, next;
+    Input watches[8];
+    unsigned watch_count;
+    unsigned dump, dump_size;
+    unsigned save_bank, save_address, save_size;
+} Script;
+
+static int configure(GB_gameboy_t *gb, FILE *input, unsigned *stop, Script *script)
 {
     char line[128];
     int result = 0;
+    unsigned stack = 0xdffe;
     while (fgets(line, sizeof(line), input)) {
         unsigned a, b, c;
         if (sscanf(line, "poke %x %x", &a, &b) == 2) {
             GB_write_memory(gb, a, b);
+        }
+        else if (sscanf(line, "stack %x", &a) == 1) {
+            stack = a;
+        }
+        else if (sscanf(line, "af %x", &a) == 1) {
+            GB_get_registers(gb)->af = a;
         }
         else if (sscanf(line, "hl %x", &a) == 1) {
             GB_get_registers(gb)->hl = a;
@@ -72,13 +98,28 @@ static int configure(GB_gameboy_t *gb, FILE *input, unsigned *stop)
             for (unsigned i = 0; i < b; i++) printf("%02x", GB_read_memory(gb, a + i));
             putchar('\n');
         }
+        else if (script && sscanf(line, "key %x %x %x", &a, &b, &c) == 3 && script->count < 64) {
+            script->inputs[script->count++] = (Input){a, b, c};
+        }
+        else if (script && sscanf(line, "watch %x %x", &a, &b) == 2 && script->watch_count < 8) {
+            script->watches[script->watch_count++] = (Input){a, b, 0};
+        }
+        else if (script && sscanf(line, "result %x %x", &a, &b) == 2) {
+            script->dump = a;
+            script->dump_size = b;
+        }
+        else if (script && sscanf(line, "battery %x %x %x", &a, &b, &c) == 3) {
+            script->save_bank = a;
+            script->save_address = b;
+            script->save_size = c;
+        }
         else if (sscanf(line, "link %x %x %x", &a, &b, &c) == 3 && stop) {
-            GB_registers_t *registers = set_entry(gb, a, 0xff80);
-            registers->pc = 0xff80;
-            GB_write_memory(gb, 0xff80, 0xfb); /* ei */
-            GB_write_memory(gb, 0xff81, 0xc3); /* jp entry */
-            GB_write_memory(gb, 0xff82, b & 0xff);
-            GB_write_memory(gb, 0xff83, b >> 8);
+            // Use WRAM for the four-byte trampoline. HRAM holds the game's OAM DMA routine.
+            set_entry(gb, a, 0xc004, stack);
+            GB_write_memory(gb, 0xc004, 0xfb); /* ei */
+            GB_write_memory(gb, 0xc005, 0xc3); /* jp entry */
+            GB_write_memory(gb, 0xc006, b & 0xff);
+            GB_write_memory(gb, 0xc007, b >> 8);
             *stop = c;
         }
         else if (sscanf(line, "run %x %x %x", &a, &b, &c) == 3) {
@@ -102,7 +143,45 @@ typedef struct {
     unsigned bits, out, in;
     bool pending;
     unsigned player;
+    unsigned key_mask;
+    unsigned long long next_key_toggle;
+    bool key_down;
+    Script script;
 } Endpoint;
+
+static bool at_checkpoint(GB_gameboy_t *gb, uint16_t address, Input point)
+{
+    if (address != point.address) return false;
+    if (address < 0x4000) return point.bank == 0;
+
+    uint16_t bank;
+    GB_get_direct_access(gb, GB_DIRECT_ACCESS_ROM, NULL, &bank);
+    return bank == point.bank;
+}
+
+static void scripted_input(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
+{
+    (void)opcode;
+    Endpoint *endpoint = GB_get_user_data(gb);
+    Script *script = &endpoint->script;
+    if (script->next < script->count && at_checkpoint(gb, address, script->inputs[script->next])) {
+        fprintf(stderr, "input %u,%04x,%02x\n", endpoint->player, address, script->inputs[script->next].mask);
+        endpoint->key_mask = script->inputs[script->next++].mask;
+        endpoint->key_down = endpoint->key_mask != 0;
+        endpoint->next_key_toggle = endpoint->ticks + PRESS_TICKS;
+        GB_set_key_mask(gb, endpoint->key_mask);
+    }
+    for (unsigned i = 0; i < script->watch_count; i++) {
+        if (at_checkpoint(gb, address, script->watches[i])) fprintf(stderr, "watch %u,%04x\n", endpoint->player, address);
+    }
+}
+
+static bool finished(Endpoint *endpoint)
+{
+    return endpoint->script.next == endpoint->script.count &&
+           GB_get_registers(endpoint->gb)->pc == endpoint->stop;
+}
+
 
 static void bit_start(GB_gameboy_t *gb, bool outgoing)
 {
@@ -138,7 +217,7 @@ static int pair(char **args)
             perror(args[2 * i + 1]);
             goto cleanup;
         }
-        int error = configure(endpoint->gb, input, &endpoint->stop);
+        int error = configure(endpoint->gb, input, &endpoint->stop, &endpoint->script);
         fclose(input);
         if (error || !endpoint->stop) goto cleanup;
         endpoint->player = i + 1;
@@ -147,23 +226,63 @@ static int pair(char **args)
         Endpoint *endpoint = &sides[i];
         endpoint->peer = sides[1 - i].gb;
         GB_set_user_data(endpoint->gb, endpoint);
+        if (endpoint->script.count || endpoint->script.watch_count) {
+            GB_set_execution_callback(endpoint->gb, scripted_input);
+        }
         GB_set_serial_transfer_bit_start_callback(endpoint->gb, bit_start);
         GB_set_serial_transfer_bit_end_callback(endpoint->gb, bit_end);
     }
     puts("ticks,clock,outgoing,incoming");
-    for (unsigned i = 0; i < 8000000; i++) {
-        bool a_done = GB_get_registers(sides[0].gb)->pc == sides[0].stop;
-        bool b_done = GB_get_registers(sides[1].gb)->pc == sides[1].stop;
+    unsigned budget = (sides[0].script.count || sides[1].script.count) ? 300000000 : 8000000;
+    for (unsigned i = 0; i < budget; i++) {
+        bool a_done = finished(&sides[0]);
+        bool b_done = finished(&sides[1]);
         if (a_done && b_done) {
             result = 0;
             break;
         }
         Endpoint *active = &sides[a_done || (!b_done && sides[1].ticks < sides[0].ticks)];
+        if (active->key_mask && active->ticks >= active->next_key_toggle) {
+            active->key_down = !active->key_down;
+            active->next_key_toggle = active->ticks + (active->key_down ? PRESS_TICKS : RELEASE_TICKS);
+            GB_set_key_mask(active->gb, active->key_down ? active->key_mask : 0);
+        }
         active->ticks += GB_run(active->gb);
     }
     if (result) {
         fprintf(stderr, "Pair did not reach both exchange checkpoints (PCs %04x %04x)\n",
                 GB_get_registers(sides[0].gb)->pc, GB_get_registers(sides[1].gb)->pc);
+    }
+    if (result) {
+        for (unsigned i = 0; i < 2; i++) {
+            fprintf(stderr, "endpoint %u after %llu ticks: %u of %u inputs\n", i + 1, sides[i].ticks,
+                    sides[i].script.next, sides[i].script.count);
+        }
+    }
+    if (!result) {
+        for (unsigned i = 0; i < 2; i++) {
+            Endpoint *endpoint = &sides[i];
+            Script *script = &endpoint->script;
+            if (script->dump_size) {
+                fprintf(stderr, "party %u,", endpoint->player);
+                for (unsigned j = 0; j < script->dump_size; j++) {
+                    fprintf(stderr, "%02x", GB_read_memory(endpoint->gb, script->dump + j));
+                }
+                fputc('\n', stderr);
+            }
+            if (script->save_size) {
+                size_t size;
+                uint8_t *ram = GB_get_direct_access(endpoint->gb, GB_DIRECT_ACCESS_CART_RAM, &size, NULL);
+                size_t offset = script->save_bank * 0x2000 + (script->save_address & 0x1fff);
+                if (!ram || offset + script->save_size > size) {
+                    result = 1;
+                    break;
+                }
+                fprintf(stderr, "save %u,", endpoint->player);
+                for (unsigned j = 0; j < script->save_size; j++) fprintf(stderr, "%02x", ram[offset + j]);
+                fputc('\n', stderr);
+            }
+        }
     }
 cleanup:
     for (unsigned i = 0; i < 2; i++) {
@@ -184,7 +303,7 @@ int main(int argc, char **argv)
     }
     GB_gameboy_t *gb = open_game(argv[1]);
     if (!gb) return 1;
-    int result = configure(gb, stdin, NULL);
+    int result = configure(gb, stdin, NULL, NULL);
     GB_free(gb);
     GB_dealloc(gb);
     return result;

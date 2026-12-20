@@ -1,0 +1,163 @@
+#!/usr/bin/env ruby
+
+require "fileutils"
+require "open3"
+require "tmpdir"
+require_relative "../lib/crafted_adventure_loader"
+
+module CraftedAdventureLoader
+  # Drives the stock trade menus with joypad input at named checkpoints.
+  class EmulatorTrade
+    STARTING_SPECIES = [[1, 4], [7, 25]].freeze
+    TRADE_BUTTONS = [0x20, 0x10, 0x10].freeze
+    PARTY_LENGTH = 2
+    MENU_START = "LinkTradePartymonMenuLoop"
+    WATCHES = %w[LinkTrade.canceled SaveAfterLinkTrade].freeze
+
+    def initialize(probe, games, checkouts)
+      @probe = File.expand_path(probe)
+      @games = games.map(&:to_sym)
+      unless (@games - %i[gold silver]).empty?
+        raise ArgumentError, "The scripted trade menu check supports Gold and Silver"
+      end
+
+      @files = @games.zip(checkouts).map { |game, checkout| File.join(checkout, "poke#{game}") }
+      @symbols = @files.map do |basename|
+        File.readlines("#{basename}.sym").filter_map do |line|
+          match = line.match(/^([\da-f]+):([\da-f]+) (\S+)$/i)
+          [match[3], [match[1].to_i(16), match[2].to_i(16)]] if match
+        end.to_h
+      end
+    end
+
+    def verify
+      trace, observations, status = Dir.mktmpdir("crafted-trade-menus") do |directory|
+        arguments = @files.each_with_index.flat_map do |basename, endpoint|
+          path = File.join(directory, "endpoint-#{endpoint}.txt")
+          File.write(path, setup(endpoint))
+          ["#{basename}.gbc", path]
+        end
+        Open3.capture3(@probe, *arguments)
+      end
+      destination = File.expand_path(ENV.fetch("EMULATOR_MENU_OUTPUT", "../local/emulator/menus"), __dir__)
+      FileUtils.mkdir_p(destination)
+      prefix = File.join(destination, @games.join("-"))
+      File.write("#{prefix}.csv", trace)
+      File.write("#{prefix}.log", observations)
+      raise "Trade did not finish. See #{prefix}.log" unless status.success?
+
+      @games.each_index do |endpoint|
+        verify_endpoint(observations, endpoint)
+      end
+      puts "#{@games.join(' / ')}: canceled once, traded twice, and verified both SRAM parties"
+    end
+
+    private
+
+    def setup(endpoint)
+      symbols = @symbols.fetch(endpoint)
+      boot = ["poke ff40 e3", "af 11b0", "run 0 %x %x" % [address(symbols, "_Start"), address(symbols, "GameInit")]]
+      start = symbols.fetch("Gen2ToGen2LinkComms")
+      clock = endpoint.zero? ? 2 : 1
+      roster = STARTING_SPECIES.fetch(endpoint)
+      trainer = names(endpoint)
+      data = {
+        "wLinkByteTimeout" => [0, 0x50],
+        "wLinkMode" => [2],
+        "hROMBank" => [start.first],
+        "hSerialConnectionStatus" => [clock],
+        "hSerialSend" => [254],
+        0xff01 => [254, clock == 1 ? 0x80 : 0x01],
+        0xffff => [9],
+        "wPlayerName" => trainer,
+        "wPlayerID" => [0x12, 0x30 + endpoint],
+        "wPartyCount" => [PARTY_LENGTH, *roster, 255],
+        "wPartyMons" => roster.flat_map { |dex| record(endpoint, dex).bytes },
+        "wPartyMonOTs" => trainer * PARTY_LENGTH,
+        "wPartyMonNicknames" => roster.flat_map { |dex| nickname(dex) }
+      }
+      pokes = data.flat_map do |symbol, bytes|
+        location = symbol.is_a?(Integer) ? symbol : address(symbols, symbol)
+        bytes.map.with_index { |byte, index| "poke %x %x" % [location + index, byte] }
+      end
+      inputs = TRADE_BUTTONS.flat_map do |confirmation|
+        inputs_for(confirmation).map { |symbol, mask| "key %x %x %x" % [*symbols.fetch(symbol), mask] }
+      end
+      watches = WATCHES.map { |symbol| "watch %x %x" % symbols.fetch(symbol) }
+      output = [
+        "result %x %x" % [address(symbols, "wPartyCount"), memory_length(endpoint)],
+        "battery %x %x %x" % [*symbols.fetch("sPokemonData"), memory_length(endpoint)],
+        "link %x %x %x" % [*start, address(symbols, MENU_START)]
+      ]
+      [*boot, *pokes, *inputs, *watches, *output].join("\n") + "\n"
+    end
+
+    def inputs_for(confirmation)
+      [
+        [MENU_START, 0x10],
+        ["LinkTrade_TradeStatsMenu.joy_loop", 0x01],
+        ["LinkTrade_TradeStatsMenu.d_right", 0x10],
+        ["LinkTrade_TradeStatsMenu.try_trade", 0],
+        ["LinkTrade", 0],
+        ["ScrollingMenuJoypad", confirmation],
+        [confirmation == 0x20 ? "LinkTrade.canceled" : "LinkTrade.try_trade", 0]
+      ]
+    end
+
+    def codec(endpoint) = RecordCodec.new(game: @games.fetch(endpoint), kind: :party)
+    def memory_length(endpoint) = 8 + 6 * (codec(endpoint).length + 11) + PARTY_LENGTH * 11
+
+    def record(endpoint, dex)
+      record_codec = codec(endpoint)
+      decoded = record_codec.decode("\0" * record_codec.length).merge(
+        species: dex, moves: [33, 0, 0, 0], ot_id: ((endpoint + 1) << 8) | dex,
+        level: 12, hp: 33, max_hp: 33
+      )
+      decoded[:pp][0] = { remaining: 35, ups: 0 }
+      record_codec.encode(decoded)
+    end
+
+    def names(endpoint) = [0x80 + endpoint, *[0x50] * 10]
+    def nickname(species) = [0x80 + species, *[0x50] * 10]
+
+    def address(symbols, symbol) = symbols.fetch(symbol).last
+
+    def verify_endpoint(output, endpoint)
+      player = endpoint + 1
+      lines = output.lines.map(&:strip)
+      symbols = @symbols.fetch(endpoint)
+      canceled, saved = WATCHES.map { |symbol| "watch %d,%04x" % [player, address(symbols, symbol)] }
+      raise "Wrong cancel/save counts for side #{player}" unless lines.count(canceled) == 1 && lines.count(saved) == 2
+
+      memory = extract(lines, "party #{player},")
+      battery = extract(lines, "save #{player},")
+      raise "SRAM differs from WRAM for side #{player}" unless memory == battery && memory.bytesize == memory_length(endpoint)
+
+      source = 1 - endpoint
+      roster = STARTING_SPECIES.fetch(source)
+      raise "Wrong final roster on side #{player}" unless memory.byteslice(0, 4).bytes == [2, *roster, 255]
+
+      record_codec = codec(endpoint)
+      roster.each_with_index do |dex, slot|
+        mon = record_codec.decode(memory.byteslice(8 + slot * record_codec.length, record_codec.length))
+        raise "Wrong final species or OT ID on side #{player}" unless
+          mon.values_at(:species, :ot_id) == [dex, ((source + 1) << 8) | dex]
+
+        ot = memory.byteslice(8 + 6 * record_codec.length + slot * 11, 11).bytes
+        nick = memory.byteslice(8 + 6 * (record_codec.length + 11) + slot * 11, 11).bytes
+        raise "Wrong final OT or nickname on side #{player}" unless ot == names(source) && nick == nickname(dex)
+      end
+    end
+
+    def extract(lines, prefix)
+      hex = lines.find { |line| line.start_with?(prefix) }&.delete_prefix(prefix)
+      raise "Missing #{prefix.chomp(',')} verification bytes" unless hex&.match?(/\A[0-9a-f]+\z/)
+
+      [hex].pack("H*")
+    end
+  end
+end
+
+abort "Usage: bin/verify_emulator_trade PROBE GAME1 CHECKOUT1 GAME2 CHECKOUT2" unless ARGV.size == 5
+probe, game1, checkout1, game2, checkout2 = ARGV
+CraftedAdventureLoader::EmulatorTrade.new(probe, [game1, game2], [checkout1, checkout2]).verify
