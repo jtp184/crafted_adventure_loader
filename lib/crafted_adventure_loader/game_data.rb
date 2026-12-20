@@ -69,7 +69,7 @@ module CraftedAdventureLoader
         stat_names = %i[hp attack defense speed]
         stat_names += @gen1 ? [:special] : %i[special_attack special_defense]
         stats = stat_names.zip(table.fetch(1).map { |value| number(value) }).to_h
-        picture = @gen1 ? "gfx/pokemon/front/#{File.basename(path, '.asm')}.pic" :
+        picture = @gen1 ? "gfx/pokemon/front/#{File.basename(path, '.asm')}.png" :
                           File.join("gfx/pokemon", File.basename(path, ".asm"), "front.png")
         red_index = gen1_order.index(symbol)
         {

@@ -1,0 +1,53 @@
+#!/usr/bin/env ruby
+
+require "digest/sha1"
+require_relative "../lib/crafted_adventure_loader"
+
+loader = CraftedAdventureLoader
+abort "Usage: bin/verify_catalog GAME CHECKOUT" unless ARGV.size == 2
+game, checkout = ARGV
+catalog = loader::Catalog.import(game, pret_root: File.dirname(File.expand_path(checkout)))
+expected_checkout = loader::GAMES.fetch(game.to_sym)
+abort "Expected checkout directory named #{expected_checkout}" unless File.basename(File.expand_path(checkout)) == expected_checkout
+
+rom_name = "poke#{game}.gbc"
+rom = File.binread(File.join(checkout, rom_name))
+sha1 = Digest::SHA1.hexdigest(rom)
+checksums = File.readlines(File.join(checkout, "roms.sha1")).map { |line| line.split(/\s+\*?/, 2).map(&:strip) }.to_h
+abort "ROM digest mismatch for #{rom_name}" unless checksums[sha1] == rom_name
+
+symbols = File.readlines(File.join(checkout, "poke#{game}.sym")).filter_map do |line|
+  match = line.match(/^([\da-f]+):([\da-f]+) (\S+)$/i)
+  next unless match
+
+  bank, address = match.captures.first(2).map { |part| part.to_i(16) }
+  [match[3], bank * 0x4000 + (address & 0x3fff)]
+end.to_h
+
+gen1 = expected_checkout == "pokered"
+name_codec = loader::NameCodec.new(catalog.fetch(:charmap))
+start = symbols.fetch(gen1 ? "MonsterNames" : "PokemonNames")
+catalog.fetch(:species).each do |entry|
+  expected = name_codec.encode(entry.fetch(:name)).byteslice(0, 10)
+  abort "Species name mismatch at row #{entry[:table_index]}" unless
+    rom.byteslice(start + (entry[:table_index] - 1) * 10, 10) == expected
+end
+
+start = symbols.fetch("Moves")
+width = gen1 ? 6 : 7
+catalog.fetch(:moves).each do |move|
+  data = rom.byteslice(start + (move.fetch(:id) - 1) * width, width).bytes
+  expected = [move.fetch(:id), move.fetch(:power), move.fetch(:pp)]
+  abort "Move mismatch at ID #{move[:id]}" unless data.values_at(0, 2, 5) == expected
+end
+
+start = symbols.fetch(gen1 ? "BaseStats" : "BaseData")
+width = gen1 ? 28 : 32
+catalog.fetch(:pokemon).each do |mon|
+  dex = mon.fetch(:dex_number)
+  offset = gen1 && dex == 151 ? symbols.fetch("MewBaseStats") : start + (dex - 1) * width
+  expected = [dex, *mon.fetch(:base_stats).values, *mon.fetch(:types),
+              mon.fetch(:catch_rate), mon.fetch(:base_experience)]
+  abort "Base data mismatch at Pokédex number #{dex}" unless rom.byteslice(offset, expected.size).bytes == expected
+end
+puts "#{game}: ROM digest, species names, move IDs/power/PP and base data verified"
