@@ -63,7 +63,7 @@ module BrowserSupport
   end
 
   def stage(nickname, species, slot:)
-    select slot.to_s, from: "Your slot"
+    find_field("Your slot").find("option[value='#{slot - 1}']").select_option
     fill_in "Peer party JSON", with: JSON.generate([member(species, nickname)])
     click_button "Stage offer"
     expect(page).to have_button("Confirm offer")
@@ -74,7 +74,7 @@ Capybara.register_driver :crafted_chromium do |app|
   options = Selenium::WebDriver::Chrome::Options.new
   options.binary = ENV.fetch("CHROMIUM_BINARY", "/usr/bin/chromium")
   options.add_argument("--headless=new")
-  options.add_argument("--window-size=1440,1100")
+  options.add_argument("--window-size=1440,1240")
   options.add_argument("--no-sandbox") if Process.uid.zero?
   service = Selenium::WebDriver::Chrome::Service.new(path: ENV.fetch("CHROMEDRIVER", "/usr/bin/chromedriver"))
   Capybara::Selenium::Driver.new(app, browser: :chrome, options: options, service: service)

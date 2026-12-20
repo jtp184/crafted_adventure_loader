@@ -1,7 +1,13 @@
-<h1>Build a Pokémon for <%= h(@game.capitalize) %></h1>
-<div class="grid" id="pokemon-builder" data-game="<%= h(@game) %>">
-  <section>
-    <h2>Derived defaults</h2>
+<% @page_title = "Build a Pokémon for #{@game.capitalize}" %>
+<header class="page-heading">
+  <a class="back-link" href="/#teams">← Return to teams</a>
+  <h1><%= h(@page_title) %></h1>
+  <p>Generate a record, customize it, then add the Pokémon to your team draft.</p>
+</header>
+
+<div class="grid builder-grid" id="pokemon-builder" data-game="<%= h(@game) %>">
+  <section class="panel highlight">
+    <h2>1. Generate defaults</h2>
     <form id="defaults">
       <label>Species
         <select name="species">
@@ -10,26 +16,37 @@
           <% end %>
         </select>
       </label>
-      <label>Level <input type="number" name="level" min="1" max="100" value="5" required></label>
-      <label>Original trainer ID <input type="number" name="trainer_id" min="0" max="65535" value="0" required></label>
+      <div class="field-row">
+        <label>Level <input type="number" name="level" min="1" max="100" value="5" required></label>
+        <label>Original trainer ID <input type="number" name="trainer_id" min="0" max="65535" value="0" required></label>
+      </div>
       <label>Shiny DV preset
         <select name="shiny"><option value="0">Off</option><option value="1">On</option></select>
       </label>
       <button>Fill defaults</button>
+      <p class="feedback" role="status" id="defaults-status"></p>
     </form>
   </section>
-  <section>
-    <h2>Record fields</h2>
+  <section class="panel">
+    <h2>2. Customize the record</h2>
     <form id="encode">
-      <label>Fields JSON <textarea name="fields" rows="10" required></textarea></label>
-      <label>Original trainer name <input name="ot" required></label>
-      <label>Nickname <input name="nickname" required></label>
+      <div class="field-row">
+        <label>Original trainer name <input name="ot" required></label>
+        <label>Nickname <input name="nickname" required></label>
+      </div>
+      <label>Fields JSON <textarea name="fields" rows="11" required spellcheck="false" placeholder="Fill defaults or paste record fields"></textarea></label>
       <button>Encode Pokémon</button>
+      <p class="feedback" role="status" id="encode-status"></p>
     </form>
-    <label>Party member JSON <textarea id="member-json" rows="6" readonly></textarea></label>
-    <button id="add-to-draft" type="button" disabled>Add to team draft</button>
-    <a href="/">Return to teams</a>
-    <p role="status" id="builder-status"></p>
+  </section>
+  <section class="panel draft-panel">
+    <div>
+      <h2>3. Add to team draft</h2>
+      <p id="draft-count"></p>
+      <button id="add-to-draft" type="button" disabled>Add to team draft</button>
+      <p class="feedback" role="status" id="builder-status"></p>
+    </div>
+    <label>Party member JSON <textarea id="member-json" rows="5" readonly placeholder="Encode the Pokémon to see its party member JSON"></textarea></label>
   </section>
 </div>
 <script src="/pokemon.js" defer></script>

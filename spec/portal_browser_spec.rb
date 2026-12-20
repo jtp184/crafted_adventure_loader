@@ -22,6 +22,7 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     fill_in "Trainer ID", with: "101"
     select "Classic", from: "Portal sprite"
     click_button "Save trainer"
+    expect(page).to have_text("RED · ID 101")
 
     click_link "Silver", exact: true
     select "Charmander", from: "Species"
@@ -35,6 +36,13 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     click_button "Encode Pokémon"
     expect(page).to have_button("Add to team draft", disabled: false)
     capture("01-pokemon-builder")
+
+    fill_in "Nickname", with: "BLAZE"
+    expect(page).to have_button("Add to team draft", disabled: true)
+    expect(page).to have_field("Party member JSON", with: "")
+    fill_in "Nickname", with: "EMBER"
+    click_button "Encode Pokémon"
+    expect(page).to have_button("Add to team draft", disabled: false)
     click_button "Add to team draft"
     expect(page).to have_text("1 of 6 slots used")
     click_link "Return to teams"
@@ -45,7 +53,7 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     fill_in "Team name", with: "Route One"
     click_button "Save team"
     expect(page).to have_select("Team", with_options: ["Route One · Silver"])
-    select "crystal", from: "Handheld game"
+    select "Crystal", from: "Handheld game"
     click_button "Open session"
 
     stage("SPARK", 25, slot: 2)
@@ -100,6 +108,10 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     click_button "End session"
     expect(page).to have_button("Trade completed")
     page.driver.browser.manage.window.resize_to(430, 950)
+    expect(page.evaluate_script("document.documentElement.scrollWidth"))
+      .to eq(page.evaluate_script("document.documentElement.clientWidth"))
+    expect(find_button("Trade completed").evaluate_script("this.getBoundingClientRect().bottom"))
+      .to be < page.evaluate_script("window.innerHeight")
     capture("05-mobile-reconciliation")
     click_button "Trade completed"
     expect(page).to have_text("Closed")

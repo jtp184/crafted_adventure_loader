@@ -3,14 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Crafted Adventure Loader</title>
+  <meta name="theme-color" content="#101a26">
+  <title><%= @page_title ? "#{h(@page_title)} · " : "" %>Crafted Adventure Loader</title>
   <link rel="stylesheet" href="/portal.css">
 </head>
 <body>
-  <header>
-    <a href="/">Crafted Adventure Loader</a>
-    <% if settings.network_setup && settings.network_password %><a href="/network">Network setup</a><% end %>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⇄</span> Crafted Adventure Loader</a>
+      <nav aria-label="Main navigation">
+        <a href="/" <%= 'aria-current="page"' if request.path_info == "/" %>>Dashboard</a>
+        <% if settings.network_setup && settings.network_password %><a href="/network" <%= 'aria-current="page"' if request.path_info == "/network" %>>Network setup</a><% end %>
+      </nav>
+    </div>
   </header>
-  <main><%= yield %></main>
+  <main class="shell" id="main"><%= yield %></main>
 </body>
 </html>

@@ -1,94 +1,130 @@
-<div class="grid">
-  <section>
-    <h1>Start a trade session</h1>
-    <% if @trainers.empty? || @teams.empty? %>
-      <p>Create a trainer and a team to open a session.</p>
-    <% else %>
-      <form method="post" action="/sessions">
-        <label>Trainer
-          <select name="trainer">
-            <% @trainers.each do |trainer| %>
-              <option value="<%= trainer[:id] %>"><%= h(trainer[:name]) %> · <%= trainer[:trainer_id] %></option>
-            <% end %>
-          </select>
-        </label>
-        <label>Team
-          <select name="team">
-            <% @teams.each do |team| %>
-              <option value="<%= team[:id] %>"><%= h(team[:name]) %> · <%= h(team[:game].capitalize) %></option>
-            <% end %>
-          </select>
-        </label>
-        <label>Handheld game
-          <select name="remote_game">
-            <% CraftedAdventureLoader::GAMES.each_key do |game| %>
-              <option><%= h(game) %></option>
-            <% end %>
-          </select>
-        </label>
-        <button>Open session</button>
-      </form>
-    <% end %>
-  </section>
-  <section>
-    <h2>Trainer profiles</h2>
-    <form method="post" action="/trainers">
-      <label>Name <input name="name" required></label>
-      <label>Trainer ID <input name="trainer_id" type="number" min="0" max="65535" required></label>
-      <label>Portal sprite
-        <select name="sprite"><option value="classic">Classic</option><option value="johto">Johto</option></select>
-      </label>
-      <button>Save trainer</button>
-    </form>
-  </section>
-  <section>
-    <h2>Save a team</h2>
-    <% builders = CraftedAdventureLoader::GAMES.keys.select { |game| catalog(game) } %>
-    <% if builders.any? %>
-      <p>Build a Pokémon for
-        <% builders.each do |game| %><a href="/pokemon/<%= h(game) %>"><%= h(game.capitalize) %></a> <% end %>
-      </p>
-    <% end %>
-    <form id="team-draft" method="post" action="/teams">
-      <label>Team name <input name="name" required></label>
-      <label>Game
-        <select name="game">
-          <% CraftedAdventureLoader::GAMES.each_key do |game| %>
-            <option><%= h(game) %></option>
+<% @page_title = "Trade dashboard" %>
+<header class="page-heading">
+  <h1>Trade dashboard</h1>
+  <p>Prepare a team, open a link session, and build your collection.</p>
+</header>
+
+<section class="panel highlight" id="start-trade">
+  <h2>Start a trade session</h2>
+  <% if @trainers.empty? || @teams.empty? %>
+    <p>Create a trainer and a team to open a session.</p>
+    <div class="actions">
+      <% if @trainers.empty? %><a class="button" href="#trainers">Create a trainer</a><% end %>
+      <% if @teams.empty? %><a class="button secondary" href="#teams">Prepare a team</a><% end %>
+    </div>
+  <% else %>
+    <form class="launch-form" method="post" action="/sessions">
+      <label>Trainer
+        <select name="trainer">
+          <% @trainers.each do |trainer| %>
+            <option value="<%= trainer[:id] %>"><%= h(trainer[:name]) %> · <%= trainer[:trainer_id] %></option>
           <% end %>
         </select>
       </label>
-      <label>Party JSON
-        <textarea name="party" rows="5" required aria-describedby="party-help"></textarea>
+      <label>Team
+        <select name="team">
+          <% @teams.each do |team| %>
+            <option value="<%= team[:id] %>"><%= h(team[:name]) %> · <%= h(team[:game].capitalize) %></option>
+          <% end %>
+        </select>
       </label>
-      <p id="party-help">Enter one to six Pokémon with hex-encoded <code>record</code>, <code>ot</code>, and <code>nickname</code> fields.</p>
-      <button>Save team</button>
+      <label>Handheld game
+        <select name="remote_game">
+          <% CraftedAdventureLoader::GAMES.each_key do |game| %>
+            <option value="<%= h(game) %>"><%= h(game.capitalize) %></option>
+          <% end %>
+        </select>
+      </label>
+      <button>Open session</button>
     </form>
-  </section>
-  <section>
-    <h2>Sessions</h2>
-    <% if @sessions.empty? %><p>No sessions yet.</p><% end %>
-    <ul>
-      <% @sessions.reverse_each do |trade| %>
-        <li><a href="/sessions/<%= trade[:id] %>"><%= h(trade[:trainer][:name]) %> · <%= h(trade[:remote_game].capitalize) %></a> · <%= h(trade[:phase].capitalize) %></li>
+  <% end %>
+</section>
+
+<div class="dashboard grid">
+  <div class="stack">
+    <section class="panel" id="teams">
+      <h2>Prepare a team</h2>
+      <% builders = CraftedAdventureLoader::GAMES.keys.select { |game| catalog(game) } %>
+      <% if builders.any? %>
+        <p>Build Pokémon for your team or paste an existing party below.</p>
+        <nav class="actions builders" aria-label="Pokémon builders">
+          <% builders.each do |game| %><a class="button secondary" href="/pokemon/<%= h(game) %>"><%= h(game.capitalize) %></a><% end %>
+        </nav>
       <% end %>
-    </ul>
-    <h2>Collection</h2>
-    <% if @collection.empty? %><p>No archived parties yet.</p><% end %>
-    <% @collection.group_by { |entry| entry[:game] }.each do |game, entries| %>
-      <h3><%= h(game.capitalize) %></h3>
-      <form method="post" action="/teams/from-collection">
-        <input type="hidden" name="game" value="<%= h(game) %>">
-        <% entries.each do |entry| %>
-          <label class="choice">
-            <input type="checkbox" name="members[]" value="<%= entry[:id] %>">
-            <%= h(record_summary(entry[:pokemon], game)) %>
+      <form id="team-draft" method="post" action="/teams">
+        <div class="field-row">
+          <label>Team name <input name="name" required></label>
+          <label>Game
+            <select name="game">
+              <% CraftedAdventureLoader::GAMES.each_key do |game| %>
+                <option value="<%= h(game) %>"><%= h(game.capitalize) %></option>
+              <% end %>
+            </select>
           </label>
-        <% end %>
-        <label>Team name <input name="name" required></label>
-        <button>Save selected Pokémon as team</button>
+        </div>
+        <label>Party JSON <textarea name="party" rows="4" required aria-describedby="party-help"></textarea></label>
+        <p class="help" id="party-help">Enter one to six Pokémon with hex-encoded <code>record</code>, <code>ot</code>, and <code>nickname</code> fields.</p>
+        <button>Save team</button>
       </form>
-    <% end %>
-  </section>
+    </section>
+    <section class="panel" id="trainers">
+      <h2>Trainer profiles</h2>
+      <% if @trainers.any? %>
+        <ul class="record-list profiles">
+          <% @trainers.each do |trainer| %>
+            <li><strong><%= h(trainer[:name]) %></strong> · ID <%= trainer[:trainer_id] %></li>
+          <% end %>
+        </ul>
+      <% end %>
+      <form method="post" action="/trainers">
+        <div class="field-row">
+          <label>Name <input name="name" required></label>
+          <label>Trainer ID <input name="trainer_id" type="number" min="0" max="65535" required></label>
+        </div>
+        <label>Portal sprite
+          <select name="sprite"><option value="classic">Classic</option><option value="johto">Johto</option></select>
+        </label>
+        <button>Save trainer</button>
+      </form>
+    </section>
+  </div>
+  <div class="stack">
+    <section class="panel">
+      <h2>Sessions</h2>
+      <% if @sessions.empty? %>
+        <p class="empty">Your trade sessions will appear here.</p>
+      <% else %>
+        <ul class="session-list">
+          <% @sessions.reverse_each do |trade| %>
+            <li><a href="/sessions/<%= trade[:id] %>">
+              <span><strong><%= h(trade[:trainer][:name]) %></strong><small><%= h(trade[:game].capitalize) %> ↔ <%= h(trade[:remote_game].capitalize) %></small></span>
+              <span class="badge" data-phase="<%= h(trade[:phase]) %>"><%= h(trade[:phase].capitalize) %></span>
+            </a></li>
+          <% end %>
+        </ul>
+      <% end %>
+    </section>
+    <section class="panel">
+      <h2>Collection</h2>
+      <% if @collection.empty? %><p class="empty">End a session to archive its final party here.</p><% end %>
+      <% @collection.group_by { |entry| entry[:game] }.each do |game, entries| %>
+        <form class="collection-form" method="post" action="/teams/from-collection">
+          <input type="hidden" name="game" value="<%= h(game) %>">
+          <fieldset>
+            <legend><%= h(game.capitalize) %></legend>
+            <p class="help">Choose up to six Pokémon to save as a team.</p>
+            <% entries.each do |entry| %>
+              <label class="choice">
+                <input type="checkbox" name="members[]" value="<%= entry[:id] %>">
+                <span><%= h(record_summary(entry[:pokemon], game)) %></span>
+              </label>
+            <% end %>
+          </fieldset>
+          <label>Team name <input name="name" required></label>
+          <button>Save selected Pokémon as team</button>
+        </form>
+      <% end %>
+    </section>
+  </div>
 </div>
 <script src="/team_draft.js" defer></script>

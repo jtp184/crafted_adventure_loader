@@ -1,42 +1,37 @@
-<h1><%= h(@trade[:room].split("_").map(&:capitalize).join(" ")) %></h1>
-<p><%= h(@trade[:trainer][:name]) %> · <%= h(@trade[:game].capitalize) %> ↔ <%= h(@trade[:remote_game].capitalize) %> · <%= h(@trade[:phase].capitalize) %></p>
-<% if @trade[:replay_peer] %>
-  <p>Emulator capture replay</p>
-<% elsif settings.simulation %>
-  <p>Simulation mode</p>
-<% end %>
+<% @page_title = @trade[:room].split("_").map(&:capitalize).join(" ") %>
+<header class="page-heading">
+  <a class="back-link" href="/">← Dashboard</a>
+  <div class="heading-row">
+    <h1><%= h(@page_title) %></h1>
+    <span class="badge" data-phase="<%= h(@trade[:phase]) %>"><%= h(@trade[:phase].capitalize) %></span>
+  </div>
+  <p><%= h(@trade[:trainer][:name]) %> playing <strong><%= h(@trade[:game].capitalize) %></strong> ↔ <strong><%= h(@trade[:remote_game].capitalize) %></strong></p>
+  <% if @trade[:replay_peer] %>
+    <span class="badge">Emulator capture replay</span>
+  <% elsif settings.simulation %>
+    <span class="badge">Simulation mode</span>
+  <% end %>
+</header>
 
-<div class="grid">
-  <section>
-    <h2>Your party</h2>
-    <ol>
-      <% @trade[:party].each do |member| %>
-        <li><%= h(record_summary(member, @trade[:game])) %></li>
-      <% end %>
-    </ol>
-    <% peer_party = @trade[:peer_party] || @trade.dig(:replay_peer, :members) %>
-    <% if peer_party %>
-      <h2>Peer party</h2>
-      <ol>
-        <% peer_party.each do |member| %>
-          <li><%= h(record_summary(member, @trade[:remote_game])) %></li>
-        <% end %>
-      </ol>
-    <% end %>
+<div class="grid trade-grid">
+  <section class="panel highlight trade-controls">
+    <h2><%= {
+      "ready" => "Trade controls", "offered" => "Review offer", "confirmed" => "Complete trade",
+      "uncertain" => "Verify trade outcome", "closed" => "Save the final party"
+    }.fetch(@trade[:phase]) %></h2>
     <% if @trade[:incoming] %>
-      <p>Offering slot <%= @trade[:outgoing_slot] + 1 %> for <%= h(record_summary(@trade[:incoming], @trade[:game])) %>.</p>
+      <div class="offer">
+        <div><span>Sending</span><strong><%= h(record_summary(@trade[:party].fetch(@trade[:outgoing_slot]), @trade[:game])) %></strong></div>
+        <div><span>Receiving</span><strong><%= h(record_summary(@trade[:incoming], @trade[:game])) %></strong></div>
+      </div>
       <% if @trade[:warnings]&.any? %>
-        <ul>
+        <ul class="notice">
           <% @trade[:warnings].each do |warning| %>
             <li><%= h(warning.tr("_", " ").capitalize) %></li>
           <% end %>
         </ul>
       <% end %>
     <% end %>
-  </section>
-
-  <section>
-    <h2>Trade controls</h2>
     <% base = "/sessions/#{@trade[:id]}" %>
     <% pending = @trade[:party].each_index.find { |index| @trade[:party][index][:pending_moves]&.any? } %>
     <% if pending && %w[ready closed].include?(@trade[:phase]) %>
@@ -59,73 +54,100 @@
         <button>Save move choice</button>
       </form>
     <% else %>
-    <% case @trade[:phase]
-       when "ready" %>
-      <% if @trade[:replay_peer] || settings.simulation %>
-        <form method="post" action="<%= base %>/<%= @trade[:replay_peer] ? "replay-offer" : "offer" %>">
+      <% case @trade[:phase]
+         when "ready" %>
+        <% if @trade[:replay_peer] || settings.simulation %>
+          <form method="post" action="<%= base %>/<%= @trade[:replay_peer] ? "replay-offer" : "offer" %>">
+            <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
+            <div class="field-row">
+              <label>Your slot
+                <select name="slot">
+                  <% @trade[:party].each_with_index do |member, slot| %>
+                    <option value="<%= slot %>"><%= slot + 1 %> · <%= h(record_summary(member, @trade[:game])) %></option>
+                  <% end %>
+                </select>
+              </label>
+              <label>Peer slot
+                <select name="peer_slot">
+                  <% replay_members = @trade.dig(:replay_peer, :members) %>
+                  <% (replay_members&.size || 6).times do |slot| %>
+                    <option value="<%= slot %>"><%= slot + 1 %><%= " · #{h(record_summary(replay_members[slot], @trade[:remote_game]))}" if replay_members %></option>
+                  <% end %>
+                </select>
+              </label>
+            </div>
+            <% unless @trade[:replay_peer] %>
+              <label>Peer party JSON <textarea name="peer_party" rows="4" required spellcheck="false"></textarea></label>
+            <% end %>
+            <button>Stage offer</button>
+          </form>
+        <% else %>
+          <p>Waiting for a peer offer.</p>
+        <% end %>
+      <% when "offered" %>
+        <form class="actions" method="post">
           <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
-          <label>Your slot
-            <select name="slot">
-              <% @trade[:party].each_index do |slot| %><option value="<%= slot %>"><%= slot + 1 %></option><% end %>
-            </select>
-          </label>
-          <label>Peer slot
-            <select name="peer_slot">
-              <% (@trade.dig(:replay_peer, :members)&.size || 6).times do |slot| %><option value="<%= slot %>"><%= slot + 1 %></option><% end %>
-            </select>
-          </label>
-          <% unless @trade[:replay_peer] %>
-            <label>Peer party JSON <textarea name="peer_party" rows="4" required></textarea></label>
-          <% end %>
-          <button>Stage offer</button>
+          <button formaction="<%= base %>/confirm">Confirm offer</button>
+          <button class="secondary" formaction="<%= base %>/cancel">Cancel offer</button>
         </form>
-      <% else %>
-        <p>Waiting for a peer offer.</p>
-      <% end %>
-    <% when "offered" %>
-      <form method="post">
-        <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
-        <button formaction="<%= base %>/confirm">Confirm offer</button>
-        <button class="secondary" formaction="<%= base %>/cancel">Cancel offer</button>
-      </form>
-    <% when "confirmed" %>
-      <% if @trade[:replay_offer] || settings.simulation %>
-        <form method="post" action="<%= base %>/<%= @trade[:replay_offer] ? "replay-complete" : "complete" %>">
-          <input type="hidden" name="trade_number" value="<%= @trade[:trade_number] + 1 %>">
-          <button><%= @trade[:replay_offer] ? "Complete replay trade" : "Simulate completion" %></button>
+      <% when "confirmed" %>
+        <% if @trade[:replay_offer] || settings.simulation %>
+          <form method="post" action="<%= base %>/<%= @trade[:replay_offer] ? "replay-complete" : "complete" %>">
+            <input type="hidden" name="trade_number" value="<%= @trade[:trade_number] + 1 %>">
+            <button><%= @trade[:replay_offer] ? "Complete replay trade" : "Simulate completion" %></button>
+          </form>
+        <% else %>
+          <p>Waiting for the peer to complete the trade.</p>
+        <% end %>
+      <% when "uncertain" %>
+        <p>The link ended after you confirmed the offer. Check the handheld party to see whether the trade went through.</p>
+        <form class="actions" method="post" action="<%= base %>/reconcile">
+          <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
+          <button name="outcome" value="completed">Trade completed</button>
+          <button class="secondary" name="outcome" value="failed">Trade failed</button>
         </form>
-      <% else %>
-        <p>Waiting for the peer to complete the trade.</p>
+      <% when "closed" %>
+        <form method="post" action="<%= base %>/save">
+          <label>Final team name <input name="name" required></label>
+          <button>Save as team</button>
+        </form>
       <% end %>
-    <% when "uncertain" %>
-      <p>Check the handheld party before recording the outcome.</p>
-      <form method="post" action="<%= base %>/reconcile">
-        <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
-        <button name="outcome" value="completed">Trade completed</button>
-        <button class="secondary" name="outcome" value="failed">Trade failed</button>
-      </form>
-    <% when "closed" %>
-      <form method="post" action="<%= base %>/save">
-        <label>Final team name <input name="name" required></label>
-        <button>Save as team</button>
-      </form>
-    <% end %>
     <% end %>
     <% if %w[ready offered confirmed].include?(@trade[:phase]) %>
-      <form method="post" action="<%= base %>/disconnect">
+      <form class="disconnect" method="post" action="<%= base %>/disconnect">
         <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
         <button class="secondary">End session</button>
       </form>
     <% end %>
   </section>
 
-  <section>
-    <h2>Trade history</h2>
-    <% if @receipts.empty? %><p>No completed trades.</p><% end %>
-    <ol>
-      <% @receipts.each do |receipt| %>
-        <li value="<%= receipt[:trade_number] %>"><%= h(record_summary(receipt[:pokemon], @trade[:game])) %></li>
+  <div class="stack">
+    <section class="panel">
+      <h2>Your party</h2>
+      <ol class="record-list">
+        <% @trade[:party].each do |member| %>
+          <li><%= h(record_summary(member, @trade[:game])) %></li>
+        <% end %>
+      </ol>
+      <% peer_party = @trade[:peer_party] || @trade.dig(:replay_peer, :members) %>
+      <% if peer_party %>
+        <h3>Peer party</h3>
+        <ol class="record-list">
+          <% peer_party.each do |member| %>
+            <li><%= h(record_summary(member, @trade[:remote_game])) %></li>
+          <% end %>
+        </ol>
       <% end %>
-    </ol>
-  </section>
+    </section>
+
+    <section class="panel">
+      <h2>Trade history</h2>
+      <% if @receipts.empty? %><p class="empty">No completed trades.</p><% end %>
+      <ol class="record-list">
+        <% @receipts.each do |receipt| %>
+          <li value="<%= receipt[:trade_number] %>"><%= h(record_summary(receipt[:pokemon], @trade[:game])) %></li>
+        <% end %>
+      </ol>
+    </section>
+  </div>
 </div>

@@ -1,7 +1,11 @@
-<h1>Network setup</h1>
-<section>
+<% @page_title = "Network setup" %>
+<header class="page-heading">
+  <a class="back-link" href="/">← Dashboard</a>
+  <h1>Network setup</h1>
+</header>
+<section class="panel narrow highlight">
   <% if @pending %>
-    <p>Reconnect to the new network and open this page again. Confirm within two minutes to keep the connection.</p>
+    <p class="notice">Reconnect to the new network and open this page again. Confirm within two minutes to keep the connection.</p>
     <form method="post" action="/network/confirm">
       <button>Keep this network</button>
     </form>
@@ -12,7 +16,7 @@
       </label>
       <label>Network name <input name="ssid" maxlength="32" required></label>
       <label>Wi-Fi password <input name="password" type="password" maxlength="63" autocomplete="new-password"></label>
-      <p>The previous connection returns after two minutes unless you confirm the change.</p>
+      <p class="help">The previous connection returns after two minutes unless you confirm the change.</p>
       <button>Switch network</button>
     </form>
   <% end %>

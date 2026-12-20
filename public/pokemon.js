@@ -1,44 +1,93 @@
 const builder = document.querySelector("#pokemon-builder");
-const status = document.querySelector("#builder-status");
-const fields = document.querySelector("#encode textarea");
+const encode = document.querySelector("#encode");
+const fields = encode.elements.fields;
 const addToDraft = document.querySelector("#add-to-draft");
 const memberJson = document.querySelector("#member-json");
+const draftCount = document.querySelector("#draft-count");
+const draftStatus = document.querySelector("#builder-status");
+const game = builder.dataset.game;
+const draftKey = `party-draft:${game}`;
 
-function bind(form, action, output) {
+function readDraft() {
+  return JSON.parse(sessionStorage.getItem(draftKey) || "[]");
+}
+
+function showDraftCount() {
+  const slots = readDraft().length;
+  draftCount.textContent = `${slots} of 6 slots used in your ${game} draft.`;
+  addToDraft.disabled = !memberJson.value || slots >= 6;
+}
+
+function clearEncodedMember() {
+  memberJson.value = "";
+  draftStatus.textContent = "";
+  document.querySelector("#encode-status").textContent = "";
+  showDraftCount();
+}
+
+function bind(form, action, output, notice, onSuccess) {
+  const button = form.querySelector("button");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    status.textContent = "";
+    const parameters = new URLSearchParams(new FormData(form));
+    button.disabled = true;
+    notice.textContent = "Working…";
+    notice.removeAttribute("data-error");
+
     try {
-      const response = await fetch(`/pokemon/${builder.dataset.game}/${action}`, {
+      const response = await fetch(`/pokemon/${game}/${action}`, {
         method: "POST",
-        body: new URLSearchParams(new FormData(form))
+        headers: { Accept: "application/json" },
+        body: parameters
       });
-      if (!response.ok) {
-        status.textContent = await response.text();
+
+      if (parameters.toString() !== new URLSearchParams(new FormData(form)).toString()) {
+        notice.textContent = "Fields changed. Submit again to use the updated values.";
         return;
       }
+
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message);
+      }
+
       output.value = JSON.stringify(await response.json(), null, 2);
-      if (output === memberJson) addToDraft.disabled = false;
+      onSuccess();
     } catch (error) {
-      status.textContent = error.message;
+      notice.dataset.error = "";
+      notice.textContent = error.message;
+    } finally {
+      button.disabled = false;
     }
   });
 }
 
-bind(document.querySelector("#defaults"), "defaults", fields);
-bind(document.querySelector("#encode"), "encode", memberJson);
+const defaultsStatus = document.querySelector("#defaults-status");
+bind(document.querySelector("#defaults"), "defaults", fields, defaultsStatus, () => {
+  clearEncodedMember();
+  defaultsStatus.textContent = "Defaults filled in Fields JSON.";
+});
+
+const encodeStatus = document.querySelector("#encode-status");
+bind(encode, "encode", memberJson, encodeStatus, () => {
+  showDraftCount();
+  encodeStatus.textContent = "Record encoded.";
+});
+
+encode.addEventListener("input", clearEncodedMember);
 
 addToDraft.addEventListener("click", () => {
-  const game = builder.dataset.game;
-  const key = `party-draft:${game}`;
-  const party = JSON.parse(sessionStorage.getItem(key) || "[]");
+  const party = readDraft();
   if (party.length >= 6) {
-    status.textContent = "The team draft already contains six Pokémon.";
+    showDraftCount();
     return;
   }
   party.push(JSON.parse(memberJson.value));
-  sessionStorage.setItem(key, JSON.stringify(party));
+  sessionStorage.setItem(draftKey, JSON.stringify(party));
   sessionStorage.setItem("party-draft-game", game);
   addToDraft.disabled = true;
-  status.textContent = `Added to team draft. ${party.length} of 6 slots used.`;
+  draftCount.textContent = `${party.length} of 6 slots used in your ${game} draft.`;
+  draftStatus.textContent = "Pokémon added. Return to teams to save your draft.";
 });
+
+showDraftCount();
