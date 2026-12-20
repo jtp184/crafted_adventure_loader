@@ -6,12 +6,14 @@
     <h1><%= h(@page_title) %></h1>
     <span class="badge" data-phase="<%= h(@trade[:phase]) %>"><%= h(@trade[:phase].capitalize) %></span>
   </div>
-  <p><%= h(@trade[:trainer][:name]) %> playing <strong><%= h(@trade[:game].capitalize) %></strong> ↔ <strong><%= h(@trade[:remote_game].capitalize) %></strong></p>
-  <% if @trade[:replay_peer] %>
-    <span class="badge">Emulator capture replay</span>
-  <% elsif settings.simulation %>
-    <span class="badge">Simulation mode</span>
-  <% end %>
+  <div class="trade-meta">
+    <p><%= h(@trade[:trainer][:name]) %> playing <strong><%= h(@trade[:game].capitalize) %></strong> ↔ <strong><%= h(@trade[:remote_game].capitalize) %></strong></p>
+    <% if @trade[:replay_peer] %>
+      <span class="badge">Emulator capture replay</span>
+    <% elsif settings.simulation %>
+      <span class="badge">Simulation mode</span>
+    <% end %>
+  </div>
 </header>
 
 <div class="grid trade-grid">
@@ -26,6 +28,7 @@
         <div class="sprite-tile">
           <%= erb :party_tile, locals: { member: outgoing, game: @trade[:game], number: nil, label: "Sending" }, layout: false %>
         </div>
+        <span class="offer-exchange" aria-hidden="true">⇄</span>
         <div class="sprite-tile">
           <%= erb :party_tile, locals: { member: @trade[:incoming], game: @trade[:game], number: nil, label: "Receiving" }, layout: false %>
         </div>
@@ -132,8 +135,9 @@
       <h2>Your party</h2>
       <ol class="sprite-grid party-grid" role="list">
         <% @trade[:party].each_with_index do |member, index| %>
-          <li class="sprite-tile">
+          <li class="sprite-tile<%= " tile-outgoing" if index == @trade[:outgoing_slot] %>">
             <%= erb :party_tile, locals: { member: member, game: @trade[:game], number: index + 1, label: nil }, layout: false %>
+            <% if index == @trade[:outgoing_slot] %><span class="badge">Offering</span><% end %>
           </li>
         <% end %>
       </ol>

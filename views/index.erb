@@ -103,7 +103,7 @@
             <p class="help">Choose up to six Pokémon to save as a team.</p>
             <div class="sprite-grid">
               <% entries.each do |entry| %>
-                <% details = collection_details(entry[:pokemon], game) %>
+                <% details = member_details(entry[:pokemon], game) %>
                 <% nickname = details[:nickname].to_s.strip %>
                 <label class="sprite-tile choice">
                   <input type="checkbox" name="members[]" value="<%= entry[:id] %>">

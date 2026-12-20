@@ -57,7 +57,12 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     click_button "Open session"
 
     stage("SPARK", 25, slot: 2)
-    capture("02-trade-offer")
+    within(".offer") do
+      expect(page).to have_text("SQUIRTLE")
+      expect(page).to have_text("PIKACHU")
+    end
+    expect(page).to have_css(".tile-outgoing", text: "SHELL")
+    capture("02-trade-offer", window_height: 1028)
     click_button "Cancel offer"
     expect(page).to have_text("No completed trades.")
     expect(page).to have_text("SHELL")

@@ -59,7 +59,8 @@ main { padding-block: clamp(1.25rem, 3vw, 2.5rem) 4rem; }
   background: var(--inset);
 }
 .page-heading p { margin: .55rem 0 0; }
-.page-heading > .badge { margin-top: .75rem; }
+.trade-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .75rem; margin-top: .55rem; }
+.trade-meta p { margin: 0; }
 .back-link { display: inline-block; margin-bottom: .7rem; font-size: .9rem; font-weight: 650; }
 h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -.025em; }
 h1 { font-size: clamp(1.65rem, 4vw, 2.8rem); }
@@ -210,9 +211,16 @@ legend { padding: 0; }
 }
 .choice:has(:checked) { border-color: var(--accent); background: #183b39; color: #eef5ff; }
 .collection-form + .collection-form, .disconnect { border-top: 1px solid var(--line); padding-top: 1rem; }
-.offer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; margin-top: .8rem; }
-.offer .sprite-tile { justify-content: start; }
-.offer .sprite-tile:last-child { border-color: #77955c; }
+.offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.4rem minmax(0, 1fr);
+  gap: .45rem;
+  margin-top: .8rem;
+}
+.offer .sprite-tile { justify-content: start; padding: .75rem .35rem; }
+.offer .sprite-tile:last-child { border-color: #77955c; background: #1e2a22; }
+.offer-exchange { align-self: center; color: var(--accent); font-size: 1.35rem; text-align: center; }
+.tile-outgoing { border-color: #a2bd71; }
 .tile-label { font-size: .8rem; }
 .tile-number {
   position: absolute;
@@ -221,6 +229,7 @@ legend { padding: 0; }
   font-size: .72rem;
 }
 .party-grid { margin: .75rem 0 0; }
+.party-grid .sprite-tile { justify-content: start; }
 .party-grid + h3 { margin-top: 1rem; }
 .notice { color: var(--warning); background: #392d23; padding: .75rem 1rem; border-radius: .5rem; }
 ul.notice { padding-left: 2rem; }
@@ -266,3 +275,4 @@ ul.notice { padding-left: 2rem; }
 .species-picker { display: flex; gap: .65rem; align-items: end; margin-bottom: .65rem; }
 .species-picker label { flex: 1; min-width: 0; margin: 0; }
 .sprite-tile .sprite-frame { width: min(100%, 4rem); }
+.offer .sprite-frame { width: min(100%, clamp(3.75rem, 8vw, 6rem)); }

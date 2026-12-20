@@ -58,9 +58,14 @@ module BrowserSupport
     }
   end
 
-  def capture(name)
+  def capture(name, window_height: nil)
     FileUtils.mkdir_p(SCREENSHOTS)
+    window = page.current_window
+    original_size = window.size if window_height
+    window.resize_to(original_size[0], window_height) if original_size
     page.save_screenshot(File.join(SCREENSHOTS, "#{name}.png"))
+  ensure
+    window.resize_to(*original_size) if original_size
   end
 
   def stage(nickname, species, slot:)

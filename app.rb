@@ -86,7 +86,7 @@ module CraftedAdventureLoader
         settings.sprites.portrait(game, pokemon) || settings.sprites.icon(pokemon)
       end
 
-      def collection_details(member, game)
+      def member_details(member, game)
         fields = RecordCodec.new(game: game, kind: :party).decode([member.fetch(:record)].pack("H*"))
         data = catalog(game)
         species = data&.fetch(:species)&.find { |entry| entry[:id] == fields[:species] }&.fetch(:name)
