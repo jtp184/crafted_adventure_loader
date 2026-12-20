@@ -1,7 +1,5 @@
-require "rake/testtask"
+require "rspec/core/rake_task"
 
-Rake::TestTask.new do |task|
-  task.pattern = "test/**/*_test.rb"
-end
-
-task default: :test
+RSpec::Core::RakeTask.new(:spec)
+task test: :spec
+task default: :spec

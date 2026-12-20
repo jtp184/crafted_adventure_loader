@@ -1,29 +1,27 @@
-require "minitest/autorun"
 require "tmpdir"
 require_relative "../lib/crafted_adventure_loader"
 require_relative "../lib/crafted_adventure_loader/trade_store"
 
-class TradeStoreTest < Minitest::Test
-  Loader = CraftedAdventureLoader
+RSpec.describe CraftedAdventureLoader::TradeStore do
 
-  def setup
+  before do
     @directory = Dir.mktmpdir
     @path = File.join(@directory, "test.sqlite3")
-    @store = Loader::TradeStore.new(@path)
+    @store = CraftedAdventureLoader::TradeStore.new(@path)
     @trainer = @store.save_trainer(name: "ASH", trainer_id: 100, sprite: "trainer")
     @original = [member(1), member(2), member(3)]
     @team = @store.save_team(name: "Starter", game: "silver", party: @original)
     @id = @store.start_session(trainer_id: @trainer, team_id: @team, remote_game: "crystal")
   end
 
-  def teardown
+  after do
     @store.close
     FileUtils.remove_entry(@directory)
   end
 
-  def test_cancel_two_trades_and_restart
+  it "cancel two trades and restart" do
     incoming, second = member(4), member(5)
-    replay = Loader::Replay.new(@store, @id)
+    replay = CraftedAdventureLoader::Replay.new(@store, @id)
     states = replay.run([
       offer(0, incoming), { event: :cancel, revision: 1 },
       offer(2, incoming), { event: :confirm, revision: 3 },
@@ -31,36 +29,34 @@ class TradeStoreTest < Minitest::Test
       offer(5, second, 2), { event: :confirm, revision: 6 },
       { event: :complete, trade_number: 2 }, { event: :disconnect, revision: 8 }
     ])
-    assert_equal @original, states[1][:party]
-    assert_equal [@original[0], @original[2], incoming], states[4][:party]
-    assert_equal states[4], states[5]
+    expect(states[1][:party]).to eq(@original)
+    expect(states[4][:party]).to eq([@original[0], @original[2], incoming])
+    expect(states[5]).to eq(states[4])
     restart
-    assert_equal [@original[0], @original[2], second], @store.session(@id)[:party]
-    assert_equal [incoming, second], @store.history(@id).map { |entry| entry[:pokemon] }
-    assert_equal @original, @store.teams.first[:party]
+    expect(@store.session(@id)[:party]).to eq([@original[0], @original[2], second])
+    expect(@store.history(@id).map { |entry| entry[:pokemon] }).to eq([incoming, second])
+    expect(@store.teams.first[:party]).to eq(@original)
     @store.save_final_team(@id, name: "Final")
-    assert_equal ["Starter", "Final"], @store.teams.map { |team| team[:name] }
+    expect(@store.teams.map { |team| team[:name] }).to eq(["Starter", "Final"])
   end
 
-  def test_confirmed_offer_requires_reconciliation_after_restart
-    replay = Loader::Replay.new(@store, @id)
+  it "confirmed offer requires reconciliation after restart" do
+    replay = CraftedAdventureLoader::Replay.new(@store, @id)
     replay.run([offer(0, member(4)), { event: :confirm, revision: 1 }])
-    assert_raises(Loader::TradeStore::Conflict) { @store.cancel(@id, revision: 1) }
+    expect { @store.cancel(@id, revision: 1) }.to raise_error(CraftedAdventureLoader::TradeStore::Conflict)
     restart
     state = @store.session(@id)
-    assert_equal "uncertain", state[:phase]
-    assert_empty @store.history(@id)
+    expect(state[:phase]).to eq("uncertain")
+    expect(@store.history(@id)).to be_empty
     result = @store.resolve(@id, revision: state[:revision], completed: true)
-    assert_equal "closed", result[:phase]
-    assert_equal 1, @store.history(@id).length
-    assert_equal result[:party], @store.collection.map { |entry| entry[:pokemon] }
+    expect(result[:phase]).to eq("closed")
+    expect(@store.history(@id).length).to eq(1)
+    expect(@store.collection.map { |entry| entry[:pokemon] }).to eq(result[:party])
   end
-
-  private
 
   def restart
     @store.close
-    @store = Loader::TradeStore.new(@path)
+    @store = CraftedAdventureLoader::TradeStore.new(@path)
     @store.recover!
   end
 

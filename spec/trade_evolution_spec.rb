@@ -1,9 +1,7 @@
-require "minitest/autorun"
 require_relative "../lib/crafted_adventure_loader"
 
-class TradeEvolutionTest < Minitest::Test
-  Loader = CraftedAdventureLoader
-  def test_trade_item_and_everstone
+RSpec.describe CraftedAdventureLoader::TradeEvolution do
+  it "trade item and everstone" do
     catalog = {
       game: :crystal, charmap: [],
       item_ids: { "EVERSTONE" => 112, "METAL_COAT" => 143 },
@@ -14,19 +12,19 @@ class TradeEvolutionTest < Minitest::Test
       ],
       evolutions_and_moves: { "OnixEvosAttacks" => { evolutions: [%w[EVOLVE_TRADE METAL_COAT STEELIX]] } }
     }
-    effect = Loader::TradeEvolution.new(catalog)
-    codec = Loader::RecordCodec.new(game: :crystal, kind: :party)
+    effect = CraftedAdventureLoader::TradeEvolution.new(catalog)
+    codec = CraftedAdventureLoader::RecordCodec.new(game: :crystal, kind: :party)
     fields = codec.decode("\0" * 48).merge(species: 95, item: 143, level: 50, hp: 80, max_hp: 95)
     member = { record: codec.encode(fields).unpack1("H*"), ot: "50" * 11, nickname: "50" * 11 }
-    assert_equal member, effect.apply(member, room: "time_capsule")
+    expect(effect.apply(member, room: "time_capsule")).to eq(member)
 
     evolved = effect.apply(member, room: "trade_center")
-    assert_equal member.fetch(:record), evolved.fetch(:pre_evolution_record)
-    assert_equal member.fetch(:ot), evolved.fetch(:ot)
+    expect(evolved.fetch(:pre_evolution_record)).to eq(member.fetch(:record))
+    expect(evolved.fetch(:ot)).to eq(member.fetch(:ot))
     result = codec.decode([evolved.fetch(:record)].pack("H*"))
-    assert_equal [208, 0, 135, 120], result.values_at(:species, :item, :max_hp, :hp)
+    expect(result.values_at(:species, :item, :max_hp, :hp)).to eq([208, 0, 135, 120])
 
     blocked = member.merge(record: codec.encode(fields.merge(item: 112)).unpack1("H*"))
-    assert_equal blocked, effect.apply(blocked, room: "trade_center")
+    expect(effect.apply(blocked, room: "trade_center")).to eq(blocked)
   end
 end
