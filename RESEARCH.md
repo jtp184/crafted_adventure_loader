@@ -52,38 +52,91 @@ Paths below are relative to pokecrystal at the revision above.
 - LinkTrade (1694–2056) handles cancellation, removes the outgoing Pokémon, appends the incoming one, processes evolution, synchronizes a special check for Mew or Celebi, saves and jumps back to party exchange. Rebuild the party in game order before the next exchange. Test sending a middle slot.
 - Treat Time Capsule as a separate protocol. Start at Gen2ToGen1LinkComms and CheckTimeCapsuleCompatibility. Start sessions with explicit game and language selection until traces establish what can be identified reliably.
 
-## Verification status
+## Local development
 
-- RSpec covers record layouts, text padding, stats, Time Capsule restrictions,
-  exchange framing, journal recovery, trade evolution and NetworkManager
-  checkpoint handling. Chromium exercises portal workflows and produces
-  screenshots using a synthetic peer.
-- The Red, Blue, Gold and Silver ROMs were built in ignored copies of the
-  checkouts. Those four builds and the existing Crystal ROM matched their
-  respective `roms.sha1` entries. Catalog verification compares species names,
-  move IDs/power/PP, and the leading base-stat data to matching ROM symbols.
-- The SameBoy routine probe compares native party and patch buffers for Red,
-  Blue, Gold, Silver and Crystal, native mail buffers for Gen II, and outbound
-  party data plus inverse record conversion for Gold, Silver and Crystal
-  Time Capsule. These checks start with synthetic WRAM and exercise specific
-  cartridge routines. Full trades through the reception and console menus
-  still need coverage.
-- All 25 ordered pairs passed isolated linked-emulator transfers of the
-  random, party and patch buffers. The harness connects two emulated Game
-  Boys at the serial bit callbacks and enters the ROM serial routines
-  directly. It fixes the handheld as clock owner for the trace. Native
-  mail preparation is covered by the single-ROM probe. Menu negotiation,
-  live confirmation and saving are still unverified. The Silver browser
-  workflow replays captured random, party and patch streams, then checks
-  that the resulting receipt preserves the decoded record and OT fields.
-  Two consecutive Silver exchanges also verified that the updated portal
-  party was transmitted on the second pass and both receipts persisted.
-- Physical exchanges, clock negotiation and Linux GPIO timing are unverified
-  for all 25 ordered game pairs. Start with the five Silver bench cases below.
+Require `lib/crafted_adventure_loader` and use
+`CraftedAdventureLoader::RecordCodec.new(game: :silver, kind: :party)` to decode
+or encode a record. The decoded hash uses big-endian integers for multibyte
+numeric fields, four DVs in Attack, Defense, Speed and Special order, and four
+PP entries with `remaining` and `ups` values. Use
+`CraftedAdventureLoader::NameCodec.new(catalog.fetch(:charmap))` on OT and
+nickname bytes individually. Read JSON with symbolized keys when loading a
+catalog from disk. Decoding a name returns both its display text and original
+bytes so padding and unknown characters can be preserved.
+
+| First milestone acceptance check | Gen I | Gen II |
+|---|---|---|
+| Box record round-trips byte for byte | 33 bytes | 32 bytes |
+| Party record round-trips byte for byte | 44 bytes | 48 bytes |
+| Wrong length rejected, unusual in-range fields preserved | Red, Blue | Gold, Silver, Crystal |
+
+### Local ROM and emulator checks
+
+Use an isolated copy of each pret checkout when building, then verify the ROM
+digest and catalog tables with `bin/verify_catalog GAME CHECKOUT`. The SameBoy
+probe executes source-symbol-selected routines inside the actual ROMs using
+synthetic WRAM. Build the probe using the Core objects from a local SameBoy
+build and run it against a built ROM and its matching symbols.
+
+```sh
+mkdir -p local/emulator
+cc -Wall -Wextra -I../SameBoy/Core tools/sameboy_probe.c \
+  ../SameBoy/build/obj/Core/*.o -lm -pthread -o local/emulator/sameboy_probe
+bin/verify_emulator_exchange crystal ../../pret/pokecrystal ./local/emulator/sameboy_probe
+bin/verify_emulator_exchange crystal ../../pret/pokecrystal ./local/emulator/sameboy_probe time_capsule
+bin/capture_emulator_matrix ./local/emulator/sameboy_probe \
+  local/build/pokered local/build/pokegold ../../pret/pokecrystal
+```
+
+The matrix command runs each ROM's serial exchange routine in two connected
+SameBoy instances, exchanges random, party and patch buffers in both
+directions, and records 75 CSV traces under `local/emulator/traces/`. It
+starts with fixed clock roles and synthetic buffers. Reception, clock
+negotiation, trade confirmation and post-trade saves still need emulator
+coverage.
+
+### Replay an emulator peer in the portal
+
+Open a native Silver-versus-Silver session in the portal. Attach a capture to
+that session using its numeric ID from the URL.
+
+```sh
+bin/replay_emulator_peer SESSION_ID local/emulator/traces/silver-silver
+```
+
+Reload the session to see the decoded peer party. Stage and confirm an offer,
+then choose **Complete replay trade** to record its receipt. Canceling an
+offer keeps the captured peer available. Completing one consumes the snapshot
+so a second trade requires a fresh capture. The trace supplies random, party
+and patch bytes. Mail is empty in this replay, and completion is a browser
+action. This workflow leaves live cable confirmation and cartridge saving
+for the full transport.
+
+The Chromium suite can use the actual Silver capture in its replay example.
+
+```sh
+SILVER_REPLAY_TRACE=local/emulator/traces/silver-silver BROWSER_SPECS=1 bundle exec rspec
+```
+
+To send the portal's current party through the ROM's serial routine, create
+a second saved team for the peer game and pass both IDs to the emulator
+runner. The portal URL contains the session ID. The peer team ID is the
+value of its option in the team selector.
+
+```sh
+bin/exchange_emulator_peer SESSION_ID PEER_TEAM_ID ./local/emulator/sameboy_probe \
+  local/build/pokered local/build/pokegold ../../pret/pokecrystal
+```
+
+Run the command again after completing a replay trade to exchange the current
+working party. The runner compares both directions and attaches the peer data
+only if the session revision still matches. It uses the ROM serial routines
+with a supplied peer team and leaves the menus and save routines out of the
+exchange.
 
 ## Protocol and hardware experiments
 
-See [README.md](README.md) for implementation order. The following are design proposals and test procedures.
+See [MILESTONES.md](MILESTONES.md) for verification results and outstanding work. The following procedures cover protocol and hardware experiments.
 
 1. Use two linked emulator instances and the local symbols to record known-good exchanges. Include refusal, delayed selection, two consecutive trades and exit. Compare against real cable captures before setting timing limits.
 2. Try Pi 4 alone first. Use a level-translated breakout and logic analyzer. Measure clock negotiation, shortest inter-byte gap and response deadlines for each mode. Prototype a standalone C transport with preloaded replies. Stress it during web requests, Wi-Fi activity and SQLite writes. Require matching traces, no missed edges or timeouts and repeatable consecutive trades before accepting it. If scheduling jitter breaks timing, move clock and byte handling to the available Pico over USB and retain the same host interface.
