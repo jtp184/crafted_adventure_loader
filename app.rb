@@ -8,6 +8,7 @@ module CraftedAdventureLoader
     set :root, __dir__
     set :database_path, ENV.fetch("CRAFTED_ADVENTURE_DB", File.join(__dir__, "local/trades.sqlite3"))
     set :simulation, ENV["CRAFTED_ADVENTURE_SIMULATION"] == "1"
+    set :catalog_path, ENV.fetch("CRAFTED_ADVENTURE_CATALOGS", File.join(__dir__, "local/catalogs"))
 
     configure do
       FileUtils.mkdir_p(File.dirname(settings.database_path))
@@ -37,7 +38,7 @@ module CraftedAdventureLoader
         GAMES.fetch(game)
         @catalogs ||= {}
         @catalogs[game] ||= begin
-          path = File.join(settings.root, "local/catalogs/#{game}.json")
+          path = File.join(settings.catalog_path, "#{game}.json")
           if File.file?(path)
             JSON.parse(File.read(path), symbolize_names: true)
           end
@@ -158,7 +159,9 @@ module CraftedAdventureLoader
       when "disconnect" then database.disconnect(session_id, revision: revision)
       when "reconcile"
         database.resolve(session_id, revision: revision, completed: params.fetch("outcome") == "completed")
-      when "save" then database.save_final_team(session_id, name: params.fetch("name"))
+      when "save"
+        database.save_final_team(session_id, name: params.fetch("name"))
+        redirect "/", 303
       else halt 404
       end
       redirect "/sessions/#{session_id}", 303
