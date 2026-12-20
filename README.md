@@ -2,7 +2,7 @@
 
 A Raspberry Pi 4 will act as the other player at the Pokémon Cable Club. A real Game Boy Color connects by link cable. From a browser, the player picks a trainer and party, offers Pokémon, confirms trades and manages a persistent collection.
 
-**Status — planning complete, implementation pending.** This first commit contains documentation only. No game pairing, GPIO wiring or timing has been validated. Read [RESEARCH.md](RESEARCH.md) for the compatibility matrix, assembly references, hardware inventory and bench procedure.
+**Status — the Ruby catalog importer and record codecs are implemented.** Game pairing, GPIO wiring and timing still need bench validation. Read [RESEARCH.md](RESEARCH.md) for the compatibility matrix, assembly references, hardware inventory and bench procedure.
 
 ## Decisions to carry forward
 
@@ -13,14 +13,32 @@ A Raspberry Pi 4 will act as the other player at the Pokémon Cable Club. A real
 - Keep reusable teams separate from the live party. Archive every completed receipt, including Pokémon subsequently traded away. Allow players to save the final party or start fresh next time.
 - Prepare for eventual open source distribution. Keep private saves, ROMs, captures, extracted assets and generated catalogs out of Git. No license has been chosen.
 
-## Start here next session
+## Run the first milestone
 
-Begin with a hardware-independent Ruby library. Use Rake and Minitest for a small first milestone. Sinatra, SQLite and a C transport are proposed for later stages. No web framework or GPIO dependency is needed to run the first tests.
+From the repository root, install Rake and Minitest with `bundle install` if needed, then run:
 
-1. Add project scaffolding, a test task and ignore rules before generating local files. Make the pret root configurable, defaulting to `../../pret` relative to this repository. Treat the sibling checkouts as read-only inputs.
-2. Map Red/Blue to pokered, Gold/Silver to pokegold and Crystal to pokecrystal. Implement a first local import of species IDs and names using `data/pokemon/names.asm` and `constants/charmap.asm`. Preserve internal index gaps and aliases. Gen I internal species IDs differ from Pokédex numbers. Record version and source revision.
-3. Implement separate Gen I and Gen II box and party codecs from each checkout's `constants/pokemon_data_constants.asm`. Preserve unknown bytes. Keep OT and nickname fields separate. Use synthetic records with independently specified expected bytes to check offsets, byte order, packed DVs, PP and text padding.
-4. Document the import command and run it against all three local trees. Run `rake test` with synthetic fixtures independent of local game files. Confirm generated outputs stay untracked.
+```sh
+rake test
+bin/import_catalog
+PRET_ROOT=/path/to/pret bin/import_catalog red silver crystal
+```
+
+The tests use synthetic bytes and run without game files. The importer reads the
+three pret checkouts from `../../pret` by default. With no game arguments it
+writes one JSON catalog per supported English version under the ignored
+`local/catalogs/` directory. Catalogs include the checkout revision, ordered name
+table rows with internal IDs, and all aliases from the default character map.
+Keep other private saves, assets and captures under `local/`.
+
+Require `lib/crafted_adventure_loader` and use
+`CraftedAdventureLoader::RecordCodec.new(game: :silver, kind: :party)` to decode
+or encode a record. The decoded hash uses big-endian integers for multibyte
+numeric fields, four DVs in Attack, Defense, Speed and Special order, and four
+PP entries with `remaining` and `ups` values. Use
+`CraftedAdventureLoader::NameCodec.new(catalog.fetch(:charmap))` on OT and
+nickname bytes individually. Read JSON with symbolized keys when loading a
+catalog from disk. Decoding a name returns both its display text and original
+bytes so padding and unknown characters can be preserved.
 
 | First milestone acceptance check | Gen I | Gen II |
 |---|---|---|

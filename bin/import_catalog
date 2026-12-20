@@ -1,0 +1,18 @@
+#!/usr/bin/env ruby
+
+require "fileutils"
+require "json"
+require_relative "../lib/crafted_adventure_loader"
+
+games = ARGV.empty? ? CraftedAdventureLoader::GAMES.keys : ARGV.map(&:to_sym)
+unknown = games - CraftedAdventureLoader::GAMES.keys
+abort "Unknown games: #{unknown.join(', ')}" unless unknown.empty?
+
+destination = File.expand_path("../local/catalogs", __dir__)
+FileUtils.mkdir_p(destination)
+games.each do |game|
+  catalog = CraftedAdventureLoader::Catalog.import(game)
+  path = File.join(destination, "#{game}.json")
+  File.write(path, JSON.pretty_generate(catalog) + "\n")
+  puts "#{path} (#{catalog.fetch(:species).size} rows, #{catalog.fetch(:revision)})"
+end

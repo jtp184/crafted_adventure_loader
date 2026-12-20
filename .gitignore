@@ -1,0 +1,11 @@
+/local/
+*.gb
+*.gbc
+*.sav
+*.srm
+*.state*
+*.sym
+*.map
+*.pcap*
+*.vcd
+/.bundle/
