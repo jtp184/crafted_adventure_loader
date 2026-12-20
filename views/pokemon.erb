@@ -1,0 +1,34 @@
+<h1>Build a Pokémon for <%= h(@game.capitalize) %></h1>
+<div class="grid" id="pokemon-builder" data-game="<%= h(@game) %>">
+  <section>
+    <h2>Derived defaults</h2>
+    <form id="defaults">
+      <label>Species
+        <select name="species">
+          <% @catalog.fetch(:pokemon).each do |mon| %>
+            <option value="<%= mon[:id] %>"><%= h(mon[:symbol].tr("_", " ").capitalize) %></option>
+          <% end %>
+        </select>
+      </label>
+      <label>Level <input type="number" name="level" min="1" max="100" value="5" required></label>
+      <label>Original trainer ID <input type="number" name="trainer_id" min="0" max="65535" value="0" required></label>
+      <label>Shiny DV preset
+        <select name="shiny"><option value="0">Off</option><option value="1">On</option></select>
+      </label>
+      <button>Fill defaults</button>
+    </form>
+  </section>
+  <section>
+    <h2>Record fields</h2>
+    <form id="encode">
+      <label>Fields JSON <textarea name="fields" rows="10" required></textarea></label>
+      <label>Original trainer name <input name="ot" required></label>
+      <label>Nickname <input name="nickname" required></label>
+      <button>Encode Pokémon</button>
+    </form>
+    <label>Party member JSON <textarea id="member-json" rows="6" readonly></textarea></label>
+    <p>Copy this member into the party JSON array when saving your team.</p>
+    <p role="status" id="builder-status"></p>
+  </section>
+</div>
+<script src="/pokemon.js" defer></script>

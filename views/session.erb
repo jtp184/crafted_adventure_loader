@@ -7,19 +7,19 @@
     <h2>Your party</h2>
     <ol>
       <% @trade[:party].each do |member| %>
-        <li><%= h(record_summary(member)) %></li>
+        <li><%= h(record_summary(member, @trade[:game])) %></li>
       <% end %>
     </ol>
     <% if @trade[:peer_party] %>
       <h2>Peer party</h2>
       <ol>
         <% @trade[:peer_party].each do |member| %>
-          <li><%= h(record_summary(member)) %></li>
+          <li><%= h(record_summary(member, @trade[:remote_game])) %></li>
         <% end %>
       </ol>
     <% end %>
     <% if @trade[:incoming] %>
-      <p>Offering slot <%= @trade[:outgoing_slot] + 1 %> for <%= h(record_summary(@trade[:incoming])) %>.</p>
+      <p>Offering slot <%= @trade[:outgoing_slot] + 1 %> for <%= h(record_summary(@trade[:incoming], @trade[:game])) %>.</p>
       <% if @trade[:warnings]&.any? %>
         <ul>
           <% @trade[:warnings].each do |warning| %>
@@ -95,7 +95,7 @@
     <% if @receipts.empty? %><p>No completed trades.</p><% end %>
     <ol>
       <% @receipts.each do |receipt| %>
-        <li value="<%= receipt[:trade_number] %>"><%= h(record_summary(receipt[:pokemon])) %></li>
+        <li value="<%= receipt[:trade_number] %>"><%= h(record_summary(receipt[:pokemon], @trade[:game])) %></li>
       <% end %>
     </ol>
   </section>

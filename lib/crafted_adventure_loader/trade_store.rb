@@ -5,8 +5,9 @@ module CraftedAdventureLoader
   class TradeStore
     Conflict = Class.new(StandardError)
 
-    def initialize(path, catalog: Catalog.method(:import))
+    def initialize(path, catalog: Catalog.method(:import), evolution_catalog: nil)
       @catalog = catalog
+      @evolution_catalog = evolution_catalog
       @db = SQLite3::Database.new(path)
       @db.busy_timeout = 5000
       @db.execute_batch(<<~SQL)
@@ -67,9 +68,28 @@ module CraftedAdventureLoader
     end
 
     def collection
-      @db.execute("SELECT id, pokemon FROM collection ORDER BY id").map do |id, pokemon|
-        { id: id, pokemon: parse(pokemon) }
+      @db.execute(<<~SQL).map do |id, game, pokemon|
+        SELECT collection.id, json_extract(sessions.data, '$.game'), collection.pokemon
+        FROM collection JOIN sessions ON sessions.id = collection.session_id
+        ORDER BY collection.id
+      SQL
+        { id: id, game: game, pokemon: parse(pokemon) }
       end
+    end
+
+    def save_box_team(name:, game:, ids:)
+      entries = collection.to_h { |entry| [entry.fetch(:id), entry] }
+      unless ids.uniq == ids
+        raise ArgumentError, "Select each collection entry at most once"
+      end
+
+      party = ids.map do |id|
+        entry = entries.fetch(id)
+        raise ArgumentError, "Collection entry belongs to a different game" unless entry.fetch(:game) == game
+
+        entry.fetch(:pokemon)
+      end
+      save_team(name: name, game: game, party: party)
     end
 
     def session(id) = find("sessions", id)
@@ -127,7 +147,8 @@ module CraftedAdventureLoader
         outgoing_slot = state.fetch(:outgoing_slot)
         party = state.fetch(:party).dup
         party.delete_at(outgoing_slot)
-        party << incoming
+        catalog = @evolution_catalog&.call(state.fetch(:game))
+        party << (catalog ? TradeEvolution.new(catalog).apply(incoming, room: state.fetch(:room)) : incoming)
         @db.execute("INSERT INTO receipts VALUES (?, ?, ?)", [id, trade_number, JSON.generate(incoming)])
         closing = state[:phase] == "uncertain"
         result = clear_offer(state, closing ? "closed" : "ready").merge(

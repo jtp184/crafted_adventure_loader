@@ -62,6 +62,8 @@ module CraftedAdventureLoader
       gen1_order_source = @gen1 ? "dex_order" : "gen1_order"
       gen1_order = rows("data/pokemon/#{gen1_order_source}.asm", "db").flatten
                    .map { |symbol| symbol.delete_prefix("DEX_") }
+      pointer_path = @gen1 ? "evos_moves" : "evos_attacks_pointers"
+      evolution_pointers = rows("data/pokemon/#{pointer_path}.asm", "dw").flatten
       specials = @gen1 ? [] : rows("data/pokemon/gen1_base_special.asm", "db").flatten.map { |value| number(value) }
       base_paths.each_with_index.map do |path, index|
         symbol = dex_symbols.fetch(index)
@@ -78,6 +80,7 @@ module CraftedAdventureLoader
           base_stats: stats, types: table.fetch(2).map { |name| types.fetch(name) },
           catch_rate: number(table.fetch(3).first), base_experience: number(table.fetch(4).first),
           gen1_special: @gen1 ? stats.fetch(:special) : specials[index],
+          evolution_table: evolution_pointers.fetch(@gen1 ? red_index : index),
           tmhm: read(path).gsub(/\\\s*\n/, " ").scan(/^\s*tmhm\s+([^;\n]+)/).flatten
                           .flat_map { |line| line.strip.split(/,\s*/) },
           front_sprite_path: picture

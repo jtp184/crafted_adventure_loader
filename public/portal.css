@@ -16,3 +16,5 @@ button { margin: 0 .35rem .35rem 0; padding: .55rem .8rem; background: #245943; 
 a { color: #245943; }
 li + li { margin-top: .35rem; }
 :focus-visible { outline: 3px solid #db9d33; outline-offset: 3px; }
+.choice { display: flex; align-items: baseline; gap: .5rem; font-weight: 400; }
+.choice input { width: auto; }

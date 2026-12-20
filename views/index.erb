@@ -43,6 +43,12 @@
   </section>
   <section>
     <h2>Save a team</h2>
+    <% builders = CraftedAdventureLoader::GAMES.keys.select { |game| catalog(game) } %>
+    <% if builders.any? %>
+      <p>Build a Pokémon for
+        <% builders.each do |game| %><a href="/pokemon/<%= h(game) %>" target="_blank" rel="noopener"><%= h(game.capitalize) %></a> <% end %>
+      </p>
+    <% end %>
     <form method="post" action="/teams">
       <label>Team name <input name="name" required></label>
       <label>Game
@@ -69,10 +75,19 @@
     </ul>
     <h2>Collection</h2>
     <% if @collection.empty? %><p>No archived parties yet.</p><% end %>
-    <ul>
-      <% @collection.each do |entry| %>
-        <li><%= h(record_summary(entry[:pokemon])) %></li>
-      <% end %>
-    </ul>
+    <% @collection.group_by { |entry| entry[:game] }.each do |game, entries| %>
+      <h3><%= h(game.capitalize) %></h3>
+      <form method="post" action="/teams/from-collection">
+        <input type="hidden" name="game" value="<%= h(game) %>">
+        <% entries.each do |entry| %>
+          <label class="choice">
+            <input type="checkbox" name="members[]" value="<%= entry[:id] %>">
+            <%= h(record_summary(entry[:pokemon], game)) %>
+          </label>
+        <% end %>
+        <label>Team name <input name="name" required></label>
+        <button>Save selected Pokémon as team</button>
+      </form>
+    <% end %>
   </section>
 </div>

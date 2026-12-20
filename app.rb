@@ -21,7 +21,7 @@ module CraftedAdventureLoader
 
     helpers do
       def database
-        @database ||= TradeStore.new(settings.database_path)
+        @database ||= TradeStore.new(settings.database_path, evolution_catalog: method(:catalog))
       end
 
       def h(value) = Rack::Utils.escape_html(value.to_s)
@@ -32,8 +32,29 @@ module CraftedAdventureLoader
         JSON.parse(params.fetch(field), symbolize_names: true)
       end
 
-      def record_summary(member)
-        "Species #{member.fetch(:record)[0, 2].to_i(16)} · OT #{member.fetch(:ot)}"
+      def catalog(game)
+        game = game.to_sym
+        GAMES.fetch(game)
+        @catalogs ||= {}
+        @catalogs[game] ||= begin
+          path = File.join(settings.root, "local/catalogs/#{game}.json")
+          if File.file?(path)
+            JSON.parse(File.read(path), symbolize_names: true)
+          end
+        end
+      end
+
+      def record_summary(member, game = nil)
+        species = member.fetch(:record)[0, 2].to_i(16)
+        data = game && catalog(game)
+        return "Species #{species} · OT #{member.fetch(:ot)}" unless data
+
+        name = data.fetch(:species).find { |entry| entry[:id] == species }&.fetch(:name)
+        names = NameCodec.new(data.fetch(:charmap))
+        ot = names.decode([member.fetch(:ot)].pack("H*")).fetch(:text)
+        nickname = names.decode([member.fetch(:nickname)].pack("H*")).fetch(:text)
+        fields = RecordCodec.new(game: game, kind: :party).decode([member.fetch(:record)].pack("H*"))
+        "#{nickname.empty? ? name : nickname} · Lv. #{fields[:level]} · OT #{ot} (#{fields[:ot_id]})"
       end
     end
 
@@ -70,8 +91,44 @@ module CraftedAdventureLoader
       redirect "/", 303
     end
 
+    get "/pokemon/:game" do
+      @game = params.fetch("game")
+      @catalog = catalog(@game)
+      halt 404, "Import the local catalogs to use derived defaults" unless @catalog
+
+      erb :pokemon
+    end
+
+    post "/pokemon/:game/defaults" do
+      data = catalog(params.fetch("game"))
+      halt 404, "Import the local catalogs to use derived defaults" unless data
+
+      builder = PartyBuilder.new(data)
+      fields = builder.defaults(species: Integer(params.fetch("species"), 10),
+                                level: Integer(params.fetch("level"), 10),
+                                trainer_id: Integer(params.fetch("trainer_id"), 10),
+                                shiny: params["shiny"] == "1")
+      content_type :json
+      JSON.generate(fields)
+    end
+
+    post "/pokemon/:game/encode" do
+      data = catalog(params.fetch("game"))
+      halt 404, "Import the local catalogs to use derived defaults" unless data
+
+      content_type :json
+      JSON.generate(PartyBuilder.new(data).member(party_input("fields"),
+                                               ot: params.fetch("ot"), nickname: params.fetch("nickname")))
+    end
+
     post "/teams" do
       database.save_team(name: params.fetch("name"), game: params.fetch("game"), party: party_input("party"))
+      redirect "/", 303
+    end
+
+    post "/teams/from-collection" do
+      ids = Array(params["members"]).map { |value| Integer(value, 10) }
+      database.save_box_team(name: params.fetch("name"), game: params.fetch("game"), ids: ids)
       redirect "/", 303
     end
 
