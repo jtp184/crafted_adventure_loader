@@ -52,7 +52,7 @@ module CraftedAdventureLoader
       patches = patchable.each_slice(PATCH_SECTION).flat_map do |section|
         section.each_index.select { |index| section[index] == 254 }.map { |index| index + 1 } + [255]
       end
-      raise ArgumentError, "Party exceeds the patch list capacity" if patches.size > PATCH_LENGTH - 7
+      raise ArgumentError, "Party exceeds the patch list capacity" if patches.size > PATCH_LENGTH - 10
 
       escaped = patchable.map { |byte| byte == 254 ? 255 : byte }.pack("C*")
       body = header + escaped + header_and_names.byteslice(PATCH_START..)
