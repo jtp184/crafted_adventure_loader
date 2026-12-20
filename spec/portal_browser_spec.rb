@@ -86,7 +86,11 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     expect(page).to have_select("Team", with_options: ["Route One · Silver", "After Cable Club · Silver"])
 
     within("form[action='/teams/from-collection']") do
-      check("PUFF", match: :prefer_exact)
+      tile = find("label", text: "JIGGLYPUFF")
+      expect(tile).to have_text("PUFF · Lv. 12")
+      expect(tile).to have_no_text("OT BLUE")
+      tile.click
+      expect(tile.find("input")).to be_checked
       fill_in "Team name", with: "Collection Pick"
       click_button "Save selected Pokémon as team"
     end

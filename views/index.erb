@@ -103,10 +103,15 @@
             <p class="help">Choose up to six Pokémon to save as a team.</p>
             <div class="sprite-grid">
               <% entries.each do |entry| %>
+                <% details = collection_details(entry[:pokemon], game) %>
+                <% nickname = details[:nickname].to_s.strip %>
                 <label class="sprite-tile choice">
                   <input type="checkbox" name="members[]" value="<%= entry[:id] %>">
                   <%= erb :sprite, locals: { url: member_portrait(entry[:pokemon], game), size: "tile" }, layout: false %>
-                  <span><%= h(record_summary(entry[:pokemon], game)) %></span>
+                  <span class="tile-caption">
+                    <strong><%= h(details[:species]) %></strong>
+                    <span><%= "#{h(nickname)} · " unless nickname.empty? || nickname.casecmp?(details[:species]) %>Lv. <%= details[:level] %></span>
+                  </span>
                 </label>
               <% end %>
             </div>

@@ -182,6 +182,7 @@ legend { padding: 0; }
   overflow-wrap: anywhere;
 }
 .sprite-tile strong { color: #eef5ff; }
+.tile-caption { display: grid; gap: .15rem; }
 .choice { cursor: pointer; }
 .choice input {
   align-self: flex-start;
