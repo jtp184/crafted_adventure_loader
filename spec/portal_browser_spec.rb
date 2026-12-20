@@ -157,4 +157,44 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     store&.close
   end
 
+  it "keeps a move replacement choice in the evolved working party" do
+    loader = CraftedAdventureLoader
+    catalog_path = File.join(@catalog_dir, "silver.json")
+    catalog = JSON.parse(File.read(catalog_path), symbolize_names: true)
+    catalog[:pokemon].find { |mon| mon.fetch(:id) == 25 }[:evolution_table] = "FixtureTradeEvolution"
+    catalog[:evolutions_and_moves][:FixtureTradeEvolution] = { evolutions: [%w[EVOLVE_TRADE -1 JIGGLYPUFF]] }
+    catalog[:evolutions_and_moves][:NoEvolution][:learnset] = [[12, "SING"]]
+    catalog[:item_ids][:EVERSTONE] = 112
+    catalog[:moves] = [{ id: 47, symbol: "SING", name: "SING", pp: 15 }]
+    File.write(catalog_path, JSON.generate(catalog))
+    store = loader::TradeStore.new(@database_path)
+    trainer = store.save_trainer(name: "RED", trainer_id: 101, sprite: "classic")
+    team = store.save_team(name: "Route One", game: "silver", party: [member(4, "EMBER", ot: "RED")])
+    id = store.start_session(trainer_id: trainer, team_id: team, remote_game: "silver")
+
+    codec = loader::RecordCodec.new(game: :silver, kind: :party)
+    incoming = member(25, "SPARK")
+    fields = codec.decode([incoming.fetch(:record)].pack("H*")).merge(moves: [1, 2, 3, 4])
+    incoming[:record] = codec.encode(fields).unpack1("H*")
+    store.propose(id, revision: 0, outgoing_slot: 0, peer_slot: 0, peer_party: [incoming])
+
+    visit "/sessions/#{id}"
+    click_button "Confirm offer"
+    click_button "Simulate completion"
+    expect(page).to have_text("can learn SING")
+    expect(page).to have_no_button("Stage offer")
+    select "Move 3", from: "Move to replace"
+    click_button "Save move choice"
+    expect(page).to have_button("Stage offer")
+
+    result = store.session(id).fetch(:party).first
+    updated = codec.decode([result.fetch(:record)].pack("H*"))
+    expect(updated.fetch(:moves)).to eq([1, 2, 47, 4])
+    expect(updated.fetch(:pp)[2]).to eq(remaining: 15, ups: 0)
+    expect(result).not_to have_key(:pending_moves)
+    expect(store.history(id).first.fetch(:pokemon)).to eq(incoming)
+  ensure
+    store&.close
+  end
+
 end

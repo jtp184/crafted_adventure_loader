@@ -15,7 +15,7 @@ module CraftedAdventureLoader
       species = @pokemon.find { |mon| mon.fetch(:id) == record.fetch(:species) }
       return member unless species
 
-      rules = @catalog.fetch(:evolutions_and_moves).fetch(species.fetch(:evolution_table)) { |key| @catalog.fetch(:evolutions_and_moves).fetch(key.to_sym) }
+      rules = evolution_rules(species)
       trade = rules.fetch(:evolutions).find do |method, requirement, _|
         method == "EVOLVE_TRADE" && eligible?(record, requirement, room)
       end
@@ -37,11 +37,40 @@ module CraftedAdventureLoader
       if @names.decode(raw_nickname).fetch(:text) == name_for(species)
         nickname = @names.encode(name_for(target)).unpack1("H*")
       end
-      member.merge(record: @codec.encode(record).unpack1("H*"),
-                   nickname: nickname, pre_evolution_record: member.fetch(:record))
+      pending = learn_level_moves(record, target)
+      result = member.merge(record: @codec.encode(record).unpack1("H*"),
+                            nickname: nickname, pre_evolution_record: member.fetch(:record))
+      pending.empty? ? result : result.merge(pending_moves: pending)
     end
 
     private
+
+    def evolution_rules(mon)
+      table = @catalog.fetch(:evolutions_and_moves)
+      key = mon.fetch(:evolution_table)
+      table.fetch(key) { table.fetch(key.to_sym) }
+    end
+
+    def learn_level_moves(record, species)
+      return [] unless species.key?(:evolution_table)
+
+      moves = @catalog.fetch(:moves).to_h { |move| [move.fetch(:symbol), move] }
+      evolution_rules(species).fetch(:learnset).filter_map do |level, symbol|
+        next unless level == record.fetch(:level)
+
+        move = moves.fetch(symbol)
+        id = move.fetch(:id)
+        next if record.fetch(:moves).include?(id)
+
+        slot = record.fetch(:moves).index(0)
+        if slot
+          record[:moves][slot] = id
+          record[:pp][slot] = { remaining: move.fetch(:pp), ups: 0 }
+          next
+        end
+        move.slice(:id, :name, :pp)
+      end
+    end
 
     def name_for(mon)
       @catalog.fetch(:species).find { |entry| entry.fetch(:id) == mon.fetch(:id) }.fetch(:name)

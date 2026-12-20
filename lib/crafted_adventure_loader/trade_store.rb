@@ -113,6 +113,10 @@ module CraftedAdventureLoader
 
     def propose(id, revision:, outgoing_slot:, peer_slot:, peer_party: nil)
       update(id, revision, "ready") do |state|
+        if state.fetch(:party).any? { |member| member[:pending_moves]&.any? }
+          raise Conflict, "Resolve the pending move choices before the next offer"
+        end
+
         replay = peer_party.nil?
         peer_party ||= state.fetch(:replay_peer).fetch(:members)
         validate_party(state.fetch(:remote_game), peer_party)
@@ -129,6 +133,40 @@ module CraftedAdventureLoader
 
         state.merge(phase: "offered", peer_party: peer_party, warnings: warnings,
                     outgoing_slot: outgoing_slot, incoming: incoming, replay_offer: replay)
+      end
+    end
+
+    def resolve_move(id, revision:, party_slot:, replacement:)
+      update(id, revision, "ready", "closed") do |state|
+        party = state.fetch(:party)
+        unless party_slot.is_a?(Integer) && party_slot.between?(0, party.length - 1)
+          raise ArgumentError, "Invalid party slot"
+        end
+
+        member = party.fetch(party_slot)
+        moves = member.fetch(:pending_moves, [])
+        raise Conflict, "This Pokémon has no pending move choice" if moves.empty?
+
+        codec = RecordCodec.new(game: state.fetch(:game), kind: :party)
+        fields = codec.decode([member.fetch(:record)].pack("H*"))
+        if replacement
+          unless replacement.is_a?(Integer) && replacement.between?(0, 3)
+            raise ArgumentError, "Invalid move slot"
+          end
+
+          move = moves.first
+          fields[:moves][replacement] = move.fetch(:id)
+          fields[:pp][replacement] = { remaining: move.fetch(:pp), ups: 0 }
+        end
+        remaining = moves.drop(1).reject { |move| fields.fetch(:moves).include?(move.fetch(:id)) }
+        updated = member.except(:pending_moves).merge(record: codec.encode(fields).unpack1("H*"))
+        updated[:pending_moves] = remaining unless remaining.empty?
+        party[party_slot] = updated
+        if state.fetch(:phase) == "closed"
+          @db.execute("UPDATE collection SET pokemon = ? WHERE session_id = ? AND slot = ?",
+                      [JSON.generate(updated), id, party_slot])
+        end
+        state.merge(party: party)
       end
     end
 

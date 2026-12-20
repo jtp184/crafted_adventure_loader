@@ -26,7 +26,8 @@ module CraftedAdventureLoader
 
     helpers do
       def database
-        @database ||= TradeStore.new(settings.database_path, evolution_catalog: method(:catalog))
+        @database ||= TradeStore.new(settings.database_path, catalog: method(:required_catalog),
+                                    evolution_catalog: method(:catalog))
       end
 
       def h(value) = Rack::Utils.escape_html(value.to_s)
@@ -47,6 +48,10 @@ module CraftedAdventureLoader
             JSON.parse(File.read(path), symbolize_names: true)
           end
         end
+      end
+
+      def required_catalog(game)
+        catalog(game) || raise(TradeStore::Conflict, "Import the #{game} catalog before a Time Capsule trade")
       end
 
       def authorize_network!
@@ -201,6 +206,11 @@ module CraftedAdventureLoader
                          peer_slot: Integer(params.fetch("peer_slot"), 10))
       when "replay-complete"
         database.complete(session_id, trade_number: Integer(params.fetch("trade_number"), 10), replay_only: true)
+      when "move"
+        slot = Integer(params.fetch("party_slot"), 10)
+        choice = params.fetch("replacement")
+        database.resolve_move(session_id, revision: revision, party_slot: slot,
+                              replacement: choice == "skip" ? nil : Integer(choice, 10))
       when "cancel" then database.cancel(session_id, revision: revision)
       when "confirm" then database.confirm(session_id, revision: revision)
       when "complete"

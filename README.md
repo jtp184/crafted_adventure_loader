@@ -58,7 +58,9 @@ CRAFTED_ADVENTURE_SIMULATION=1 bundle exec rackup -o 127.0.0.1
 Open `http://127.0.0.1:9292`. Save a trainer, build or paste a team, and open
 a session. To simulate a peer, paste a party and select a slot. After each
 completed trade the session appends the received Pokémon to the working party
-and writes a receipt. End the session to archive the final party and save it
+and writes a receipt. Trade evolution fills empty move slots at the current
+level and prompts for a replacement or skip if all slots are occupied.
+End the session to archive the final party and save it
 as a reusable team. The default database is `local/trades.sqlite3`. Set
 `CRAFTED_ADVENTURE_DB` to choose a separate database.
 
