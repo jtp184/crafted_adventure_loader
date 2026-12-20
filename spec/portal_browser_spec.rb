@@ -63,6 +63,7 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     stage("PUFF", 39, slot: 3)
     click_button "Confirm offer"
     click_button "Simulate completion"
+    expect(page).to have_button("Stage offer")
     click_button "End session"
     within("section", text: "Your party") do
       expect(page).to have_text("PUFF")
@@ -95,6 +96,7 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     visit "/sessions/#{id}"
     stage("SPARK", 25, slot: 1)
     click_button "Confirm offer"
+    expect(page).to have_button("Simulate completion")
     click_button "End session"
     expect(page).to have_button("Trade completed")
     page.driver.browser.manage.window.resize_to(430, 950)
@@ -104,4 +106,55 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     within("section", text: "Your party") { expect(page).to have_text("SPARK") }
     within("section", text: "Trade history") { expect(page.all("li").size).to eq(1) }
   end
+  it "trades a Pokémon from a captured emulator exchange outside simulation mode" do
+    loader = CraftedAdventureLoader
+    Capybara.app.set :simulation, false
+    store = loader::TradeStore.new(@database_path)
+    trainer = store.save_trainer(name: "RED", trainer_id: 101, sprite: "classic")
+    team = store.save_team(name: "Route One", game: "silver", party: [member(4, "EMBER", ot: "RED")])
+    id = store.start_session(trainer_id: trainer, team_id: team, remote_game: "silver")
+    mode = loader::LinkMode.new(handheld: :silver, appliance: :silver)
+    prefix = ENV["SILVER_REPLAY_TRACE"]
+    unless prefix
+      prefix = File.join(@workspace, "silver-synthetic")
+      entry = member(25, "SPARK")
+      wire_member = loader::PartyPacket::Member.new(
+        species: 25, **entry.transform_values { |value| [value].pack("H*") }
+      )
+      wire_party = loader::PartyPacket::Party.new(
+        trainer_name: wire_member.ot, trainer_id: 202, members: [wire_member]
+      )
+      frame = loader::LinkExchange.new(mode).encode(wire_party, random: (1..10).to_a.pack("C*"))
+      %w[random party patches].each do |phase|
+        CSV.open("#{prefix}-#{phase}.csv", "w") do |csv|
+          csv << %w[ticks clock outgoing incoming]
+          ("\xfd\xfd".b + frame.public_send(phase)).bytes.each_with_index do |byte, index|
+            csv << [index * 100, 1, "%02x" % byte, "%02x" % byte]
+          end
+        end
+      end
+    end
+    peer = loader::FrameReplay.new(mode).peer(
+      random: "#{prefix}-random.csv", party: "#{prefix}-party.csv", patches: "#{prefix}-patches.csv"
+    )
+    store.attach_replay_peer(id, revision: 0, peer: peer)
+
+    visit "/sessions/#{id}"
+    expect(page).to have_text("Emulator capture replay")
+    expect(page).to have_no_field("Peer party JSON")
+    click_button "Stage offer"
+    click_button "Cancel offer"
+    expect(page).to have_text("No completed trades.")
+    click_button "Stage offer"
+    click_button "Confirm offer"
+    click_button "Complete replay trade"
+    expect(page).to have_text("Waiting for a peer offer.")
+    expect(page).to have_no_button("Stage offer")
+    expect(store.session(id).fetch(:party)).to eq([peer.fetch(:members).first])
+    expect(store.history(id).first.fetch(:pokemon)).to eq(peer.fetch(:members).first)
+    capture("06-emulator-capture-receipt") if ENV["SILVER_REPLAY_TRACE"]
+  ensure
+    store&.close
+  end
+
 end

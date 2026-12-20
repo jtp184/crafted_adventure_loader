@@ -196,6 +196,11 @@ module CraftedAdventureLoader
         halt 404 unless settings.simulation
         database.propose(session_id, revision: revision, outgoing_slot: Integer(params.fetch("slot"), 10),
                          peer_slot: Integer(params.fetch("peer_slot"), 10), peer_party: party_input("peer_party"))
+      when "replay-offer"
+        database.propose(session_id, revision: revision, outgoing_slot: Integer(params.fetch("slot"), 10),
+                         peer_slot: Integer(params.fetch("peer_slot"), 10))
+      when "replay-complete"
+        database.complete(session_id, trade_number: Integer(params.fetch("trade_number"), 10), replay_only: true)
       when "cancel" then database.cancel(session_id, revision: revision)
       when "confirm" then database.confirm(session_id, revision: revision)
       when "complete"

@@ -1,6 +1,10 @@
 <h1><%= h(@trade[:room].split("_").map(&:capitalize).join(" ")) %></h1>
 <p><%= h(@trade[:trainer][:name]) %> · <%= h(@trade[:game].capitalize) %> ↔ <%= h(@trade[:remote_game].capitalize) %> · <%= h(@trade[:phase].capitalize) %></p>
-<% if settings.simulation %><p>Simulation mode</p><% end %>
+<% if @trade[:replay_peer] %>
+  <p>Emulator capture replay</p>
+<% elsif settings.simulation %>
+  <p>Simulation mode</p>
+<% end %>
 
 <div class="grid">
   <section>
@@ -10,10 +14,11 @@
         <li><%= h(record_summary(member, @trade[:game])) %></li>
       <% end %>
     </ol>
-    <% if @trade[:peer_party] %>
+    <% peer_party = @trade[:peer_party] || @trade.dig(:replay_peer, :members) %>
+    <% if peer_party %>
       <h2>Peer party</h2>
       <ol>
-        <% @trade[:peer_party].each do |member| %>
+        <% peer_party.each do |member| %>
           <li><%= h(record_summary(member, @trade[:remote_game])) %></li>
         <% end %>
       </ol>
@@ -35,8 +40,8 @@
     <% base = "/sessions/#{@trade[:id]}" %>
     <% case @trade[:phase]
        when "ready" %>
-      <% if settings.simulation %>
-        <form method="post" action="<%= base %>/offer">
+      <% if @trade[:replay_peer] || settings.simulation %>
+        <form method="post" action="<%= base %>/<%= @trade[:replay_peer] ? "replay-offer" : "offer" %>">
           <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
           <label>Your slot
             <select name="slot">
@@ -45,10 +50,12 @@
           </label>
           <label>Peer slot
             <select name="peer_slot">
-              <% 6.times do |slot| %><option value="<%= slot %>"><%= slot + 1 %></option><% end %>
+              <% (@trade.dig(:replay_peer, :members)&.size || 6).times do |slot| %><option value="<%= slot %>"><%= slot + 1 %></option><% end %>
             </select>
           </label>
-          <label>Peer party JSON <textarea name="peer_party" rows="4" required></textarea></label>
+          <% unless @trade[:replay_peer] %>
+            <label>Peer party JSON <textarea name="peer_party" rows="4" required></textarea></label>
+          <% end %>
           <button>Stage offer</button>
         </form>
       <% else %>
@@ -61,10 +68,10 @@
         <button class="secondary" formaction="<%= base %>/cancel">Cancel offer</button>
       </form>
     <% when "confirmed" %>
-      <% if settings.simulation %>
-        <form method="post" action="<%= base %>/complete">
+      <% if @trade[:replay_offer] || settings.simulation %>
+        <form method="post" action="<%= base %>/<%= @trade[:replay_offer] ? "replay-complete" : "complete" %>">
           <input type="hidden" name="trade_number" value="<%= @trade[:trade_number] + 1 %>">
-          <button>Simulate completion</button>
+          <button><%= @trade[:replay_offer] ? "Complete replay trade" : "Simulate completion" %></button>
         </form>
       <% else %>
         <p>Waiting for the peer to complete the trade.</p>

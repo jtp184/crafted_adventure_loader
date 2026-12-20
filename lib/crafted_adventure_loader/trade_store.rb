@@ -104,8 +104,17 @@ module CraftedAdventureLoader
              room: room, party: team[:party], phase: "ready", revision: 0, trade_number: 0)
     end
 
-    def propose(id, revision:, outgoing_slot:, peer_slot:, peer_party:)
+    def attach_replay_peer(id, revision:, peer:)
       update(id, revision, "ready") do |state|
+        validate_party(state.fetch(:remote_game), peer.fetch(:members))
+        state.merge(replay_peer: peer)
+      end
+    end
+
+    def propose(id, revision:, outgoing_slot:, peer_slot:, peer_party: nil)
+      update(id, revision, "ready") do |state|
+        replay = peer_party.nil?
+        peer_party ||= state.fetch(:replay_peer).fetch(:members)
         validate_party(state.fetch(:remote_game), peer_party)
         unless outgoing_slot.is_a?(Integer) && outgoing_slot.between?(0, state[:party].length - 1) &&
                peer_slot.is_a?(Integer) && peer_slot.between?(0, peer_party.length - 1)
@@ -119,7 +128,7 @@ module CraftedAdventureLoader
         end
 
         state.merge(phase: "offered", peer_party: peer_party, warnings: warnings,
-                    outgoing_slot: outgoing_slot, incoming: incoming)
+                    outgoing_slot: outgoing_slot, incoming: incoming, replay_offer: replay)
       end
     end
 
@@ -131,7 +140,7 @@ module CraftedAdventureLoader
       update(id, revision, "offered") { |state| state.merge(phase: "confirmed") }
     end
 
-    def complete(id, trade_number:)
+    def complete(id, trade_number:, replay_only: false)
       @db.transaction(:immediate) do
         state = session(id)
         recorded = @db.get_first_value(
@@ -139,7 +148,8 @@ module CraftedAdventureLoader
         )
         next state if recorded
 
-        unless %w[confirmed uncertain].include?(state[:phase]) && trade_number == state[:trade_number] + 1
+        unless %w[confirmed uncertain].include?(state[:phase]) && trade_number == state[:trade_number] + 1 &&
+               (!replay_only || state[:replay_offer])
           raise Conflict, "Completion does not match the pending trade"
         end
 
@@ -151,7 +161,7 @@ module CraftedAdventureLoader
         party << (catalog ? TradeEvolution.new(catalog).apply(incoming, room: state.fetch(:room)) : incoming)
         @db.execute("INSERT INTO receipts VALUES (?, ?, ?)", [id, trade_number, JSON.generate(incoming)])
         closing = state[:phase] == "uncertain"
-        result = clear_offer(state, closing ? "closed" : "ready").merge(
+        result = clear_offer(state.except(:replay_peer), closing ? "closed" : "ready").merge(
           party: party, trade_number: trade_number, revision: state[:revision] + 1
         )
         archive_party(id, result) if closing
@@ -165,7 +175,7 @@ module CraftedAdventureLoader
           state.merge(phase: "uncertain")
         else
           archive_party(id, state)
-          clear_offer(state, "closed")
+          clear_offer(state.except(:replay_peer), "closed")
         end
       end
     end
@@ -181,7 +191,7 @@ module CraftedAdventureLoader
       else
         update(id, revision, "uncertain") do |entry|
           archive_party(id, entry)
-          clear_offer(entry, "closed")
+          clear_offer(entry.except(:replay_peer), "closed")
         end
       end
     end
@@ -253,7 +263,7 @@ module CraftedAdventureLoader
     end
 
     def clear_offer(state, phase)
-      state.reject { |key, _| %i[outgoing_slot incoming peer_party warnings].include?(key) }.merge(phase: phase)
+      state.reject { |key, _| %i[outgoing_slot incoming peer_party warnings replay_offer].include?(key) }.merge(phase: phase)
     end
 
     def update(id, revision, *phases)

@@ -81,7 +81,7 @@ module CraftedAdventureLoader
       bytes.each_byte.with_index { |byte, index| pokes[SEND + index] = byte }
       File.open(path, "w") do |file|
         pokes.each { |address, value| file.puts("poke %x %x" % [address, value]) }
-        file.puts("hl %x" % SEND, "bc %x" % bytes.bytesize, "de %x" % RECEIVE)
+        file.puts("hl %x" % SEND, "bc %x" % (bytes.bytesize + 1), "de %x" % RECEIVE)
         file.puts("link 0 %x %x" % [symbols.fetch("Serial_ExchangeBytes"), RETURN])
       end
     end
@@ -89,10 +89,10 @@ module CraftedAdventureLoader
     def verify_trace(trace, outgoing, incoming)
       rows = CSV.parse(trace, headers: true)
       # The ISR has a one-byte send pipeline. The two initial FD bytes align the
-      # send streams, with the final buffer byte queued after the last clock.
+      # send streams. An extra clock captures the final queued byte.
       [[outgoing, "outgoing"], [incoming, "incoming"]].each do |expected, column|
         bytes = [rows.map { |row| row.fetch(column) }.join].pack("H*")
-        aligned = "\xfd\xfd".b + expected.byteslice(0...-1)
+        aligned = "\xfd\xfd".b + expected
         next if bytes == aligned
 
         offset = bytes.bytes.each_index.find { |index| bytes.getbyte(index) != aligned.getbyte(index) }

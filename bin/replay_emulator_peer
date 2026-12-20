@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+
+require_relative "../lib/crafted_adventure_loader"
+require_relative "../lib/crafted_adventure_loader/trade_store"
+
+abort "Usage: bin/replay_emulator_peer SESSION_ID TRACE_PREFIX [outgoing|incoming]" unless ARGV.size.between?(2, 3)
+id = Integer(ARGV[0], 10)
+prefix = ARGV[1]
+direction = ARGV.fetch(2, "outgoing")
+path = ENV.fetch("CRAFTED_ADVENTURE_DB", File.expand_path("../local/trades.sqlite3", __dir__))
+abort "Portal database does not exist: #{path}" unless File.file?(path)
+
+loader = CraftedAdventureLoader
+store = loader::TradeStore.new(path)
+begin
+  session = store.session(id)
+  mode = loader::LinkMode.new(handheld: session.fetch(:remote_game), appliance: session.fetch(:game))
+  replay = loader::FrameReplay.new(mode)
+  peer = replay.peer(
+    random: "#{prefix}-random.csv", party: "#{prefix}-party.csv", patches: "#{prefix}-patches.csv",
+    direction: direction
+  )
+  store.attach_replay_peer(id, revision: session.fetch(:revision), peer: peer)
+  puts "Attached #{peer.fetch(:members).size} captured Pokémon to session #{id}"
+ensure
+  store.close
+end

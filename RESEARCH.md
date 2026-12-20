@@ -73,7 +73,9 @@ Paths below are relative to pokecrystal at the revision above.
   Boys at the serial bit callbacks and enters the ROM serial routines
   directly. It fixes the handheld as clock owner for the trace. Native
   mail preparation is covered by the single-ROM probe. Menu negotiation,
-  live confirmation and saving are still unverified.
+  live confirmation and saving are still unverified. The Silver browser
+  workflow replays captured random, party and patch streams, then checks
+  that the resulting receipt preserves the decoded record and OT fields.
 - Physical exchanges, clock negotiation and Linux GPIO timing are unverified
   for all 25 ordered game pairs. Start with the five Silver bench cases below.
 

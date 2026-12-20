@@ -99,6 +99,29 @@ starts with fixed clock roles and synthetic buffers. Reception, clock
 negotiation, trade confirmation and post-trade saves still need emulator
 coverage.
 
+### Replay an emulator peer in the portal
+
+Open a native Silver-versus-Silver session in the portal. Attach a capture to
+that session using its numeric ID from the URL.
+
+```sh
+bin/replay_emulator_peer SESSION_ID local/emulator/traces/silver-silver
+```
+
+Reload the session to see the decoded peer party. Stage and confirm an offer,
+then choose **Complete replay trade** to record its receipt. Canceling an
+offer keeps the captured peer available. Completing one consumes the snapshot
+so a second trade requires a fresh capture. The trace supplies random, party
+and patch bytes. Mail is empty in this replay, and completion is a browser
+action. This workflow leaves live cable confirmation and cartridge saving
+for the full transport.
+
+The Chromium suite can use the actual Silver capture in its replay example.
+
+```sh
+SILVER_REPLAY_TRACE=local/emulator/traces/silver-silver BROWSER_SPECS=1 bundle exec rspec
+```
+
 ### Appliance deployment
 
 `deploy/crafted-adventure-loader.service` and `deploy/puma.rb` provide a
@@ -135,7 +158,7 @@ access point and live switching still need deployment verification.
 | Derived stats, shiny presets and Time Capsule | Implemented. SameBoy routine checks pass in both conversion directions for Gold, Silver and Crystal. |
 | Party, patch, action and mail framing | Implemented and covered by RSpec. Native ROM preparation buffers match for all five games. |
 | SQLite session journal and browser workflows | Implemented for simulation. Chromium verifies cancellation, two consecutive trades, original trainer identity, reusable teams and reconciliation. |
-| Live link session and ordered pairing coverage | All 25 emulator pairs pass isolated serial buffer transfer. Full linked trades through game menus and a live portal transport are pending. See [RESEARCH.md](RESEARCH.md#verification-status). |
+| Live link session and ordered pairing coverage | All 25 emulator pairs pass isolated serial buffer transfer. Native link captures can drive portal replay offers and receipts. Full linked trades through game menus and a live portal transport are pending. See [RESEARCH.md](RESEARCH.md#verification-status). |
 | Wi-Fi client and access point | Portal controls and rollback logic implemented. NetworkManager command behavior is covered by a test double. Live deployment is pending. |
 | Appliance service | systemd unit and production Puma configuration verified on the development host. Pi provisioning and reboot checks are pending. |
 | Pi/Pico link transport | Pending first cable connection, timing and load measurements. |
