@@ -52,6 +52,31 @@ Paths below are relative to pokecrystal at the revision above.
 - LinkTrade (1694–2056) handles cancellation, removes the outgoing Pokémon, appends the incoming one, processes evolution, synchronizes a special check for Mew or Celebi, saves and jumps back to party exchange. Rebuild the party in game order before the next exchange. Test sending a middle slot.
 - Treat Time Capsule as a separate protocol. Start at Gen2ToGen1LinkComms and CheckTimeCapsuleCompatibility. Start sessions with explicit game and language selection until traces establish what can be identified reliably.
 
+## Verification status
+
+- RSpec covers record layouts, text padding, stats, Time Capsule restrictions,
+  exchange framing, journal recovery, trade evolution and NetworkManager
+  checkpoint handling. Chromium exercises portal workflows and produces
+  screenshots using a synthetic peer.
+- The Red, Blue, Gold and Silver ROMs were built in ignored copies of the
+  checkouts. Those four builds and the existing Crystal ROM matched their
+  respective `roms.sha1` entries. Catalog verification compares species names,
+  move IDs/power/PP, and the leading base-stat data to matching ROM symbols.
+- The SameBoy routine probe compares native party and patch buffers for Red,
+  Blue, Gold, Silver and Crystal, native mail buffers for Gen II, and outbound
+  party data plus inverse record conversion for Gold, Silver and Crystal
+  Time Capsule. These checks start with synthetic WRAM and exercise specific
+  cartridge routines. Full trades through the reception and console menus
+  still need coverage.
+- All 25 ordered pairs passed isolated linked-emulator transfers of the
+  random, party and patch buffers. The harness connects two emulated Game
+  Boys at the serial bit callbacks and enters the ROM serial routines
+  directly. It fixes the handheld as clock owner for the trace. Native
+  mail preparation is covered by the single-ROM probe. Menu negotiation,
+  live confirmation and saving are still unverified.
+- Physical exchanges, clock negotiation and Linux GPIO timing are unverified
+  for all 25 ordered game pairs. Start with the five Silver bench cases below.
+
 ## Protocol and hardware experiments
 
 See [README.md](README.md) for implementation order. The following are design proposals and test procedures.
