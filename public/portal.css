@@ -87,7 +87,8 @@ p strong { color: #eef5ff; }
 .stack { display: grid; gap: .85rem; min-width: 0; }
 .dashboard { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); margin-top: .85rem; }
 .builder-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); }
-.trade-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+main:has(.trade-grid) { max-width: 54rem; }
+.trade-grid { display: grid; gap: .85rem; }
 .panel {
   min-width: 0;
   padding: clamp(.85rem, 2vw, 1.15rem);
@@ -199,7 +200,7 @@ legend { padding: 0; }
 .tile-caption { display: grid; gap: .15rem; }
 .choice { cursor: pointer; }
 .choice:focus-within { outline: 2px solid var(--warning); outline-offset: 2px; }
-:is(.choice, .party-grid .sprite-tile):not(:has(.sprite-frame)) { padding-top: 1.85rem; }
+.choice:not(:has(.sprite-frame)) { padding-top: 1.85rem; }
 .choice input {
   position: absolute;
   inset: .4rem auto auto .4rem;
@@ -228,8 +229,11 @@ legend { padding: 0; }
   color: var(--accent);
   font-size: .72rem;
 }
-.party-grid { margin: .75rem 0 0; }
-.party-grid .sprite-tile { justify-content: start; }
+.party-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  margin: .75rem 0 0;
+}
+.party-grid .sprite-tile { justify-content: start; padding-top: 1.4rem; }
 .party-grid + h3 { margin-top: 1rem; }
 .notice { color: var(--warning); background: #392d23; padding: .75rem 1rem; border-radius: .5rem; }
 ul.notice { padding-left: 2rem; }
@@ -275,4 +279,5 @@ ul.notice { padding-left: 2rem; }
 .species-picker { display: flex; gap: .65rem; align-items: end; margin-bottom: .65rem; }
 .species-picker label { flex: 1; min-width: 0; margin: 0; }
 .sprite-tile .sprite-frame { width: min(100%, 4rem); }
-.offer .sprite-frame { width: min(100%, clamp(3.75rem, 8vw, 6rem)); }
+:is(.offer, .party-grid) .sprite-frame { width: min(100%, 6rem); }
+.sprite-unavailable { border: 1px dashed var(--line); background: transparent; }

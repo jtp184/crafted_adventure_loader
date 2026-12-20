@@ -228,7 +228,6 @@ module CraftedAdventureLoader
 
     get "/sessions/:id" do
       @trade = database.session(session_id)
-      @receipts = database.history(session_id)
       erb :session
     end
 

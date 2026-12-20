@@ -53,22 +53,21 @@ or checkout is missing.
   assemble one from your collection.
 - **Review both parties.** Select a slot and confirm or cancel the offer. The
   session updates the working party after each completed trade.
-- **Keep your collection and history.** Original trainer names and IDs travel
-  with each Pokémon. Receipts stay in your history when you trade a Pokémon away.
-  End the session to archive the final party or save it as another team.
+- **Keep your collection.** Original trainer names and IDs travel
+  with each Pokémon. End the session to archive the final party or save it as another team.
 - **Handle evolution and interrupted trades.** Choose a move to replace or skip
   the new move after trade evolution. If a confirmed trade disconnects before
   its outcome is recorded, reopen the session to reconcile it.
 
-| Pokémon builder | Completed trades |
+| Pokémon builder | Final party |
 | --- | --- |
-| ![Pokémon builder showing a Charmander sprite preview, editable record fields, and the team draft](docs/screenshots/01-pokemon-builder.png) | ![Final party and two trade receipts with Pokémon icons](docs/screenshots/03-completed-trades.png) |
+| ![Pokémon builder showing a Charmander sprite preview, editable record fields, and the team draft](docs/screenshots/01-pokemon-builder.png) | ![Final party with Pokémon sprites and the save team form](docs/screenshots/03-completed-trades.png) |
 | **Collection** | **Mobile reconciliation** |
 | ![Trade dashboard with selectable Pokémon sprite tiles and trainer portraits](docs/screenshots/04-collection.png) | ![Mobile trade screen showing the Pokémon involved and both outcome buttons](docs/screenshots/05-mobile-reconciliation.png) |
 
 ### Emulator capture replay
 
-![Trade history showing the receipt from an emulator capture replay](docs/screenshots/06-emulator-capture-receipt.png)
+![Trade Center reviewing an offer from an emulator capture replay](docs/screenshots/06-emulator-capture-replay.png)
 
 ## Deploy the portal
 

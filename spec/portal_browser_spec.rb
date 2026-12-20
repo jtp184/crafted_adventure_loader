@@ -62,9 +62,13 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
       expect(page).to have_text("PIKACHU")
     end
     expect(page).to have_css(".tile-outgoing", text: "SHELL")
-    capture("02-trade-offer", window_height: 1028)
+    expect(page).to have_no_css("h2", text: "Trade history")
+    controls_bottom = find(".trade-controls").evaluate_script("this.getBoundingClientRect().bottom")
+    party_top = all(".party-grid").first.evaluate_script("this.getBoundingClientRect().top")
+    expect(party_top).to be > controls_bottom
+    capture("02-trade-offer", size: [1120, 1390])
     click_button "Cancel offer"
-    expect(page).to have_text("No completed trades.")
+    expect(page).to have_button("Stage offer")
     expect(page).to have_text("SHELL")
 
     stage("SPARK", 25, slot: 2)
@@ -81,9 +85,6 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     within("section", text: "Your party") do
       expect(page).to have_text("PUFF")
       expect(page).to have_no_text("SPARK")
-    end
-    within("section", text: "Trade history") do
-      expect(page.all("li").map(&:text)).to match([/SPARK.*BLUE/, /PUFF.*BLUE/])
     end
     capture("03-completed-trades")
     fill_in "Final team name", with: "After Cable Club"
@@ -125,7 +126,6 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     click_button "Trade completed"
     expect(page).to have_text("Closed")
     within("section", text: "Your party") { expect(page).to have_text("SPARK") }
-    within("section", text: "Trade history") { expect(page.all("li").size).to eq(1) }
   end
   it "trades a Pokémon from a captured emulator exchange outside simulation mode" do
     loader = CraftedAdventureLoader
@@ -165,15 +165,16 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     expect(page).to have_no_field("Peer party JSON")
     click_button "Stage offer"
     click_button "Cancel offer"
-    expect(page).to have_text("No completed trades.")
+    expect(page).to have_button("Stage offer")
     click_button "Stage offer"
+    expect(page).to have_button("Confirm offer")
+    capture("06-emulator-capture-replay", size: [1120, 1390]) if ENV["SILVER_REPLAY_TRACE"]
     click_button "Confirm offer"
     click_button "Complete replay trade"
     expect(page).to have_text("Waiting for a peer offer.")
     expect(page).to have_no_button("Stage offer")
     expect(store.session(id).fetch(:party)).to eq([peer.fetch(:members).first])
     expect(store.history(id).first.fetch(:pokemon)).to eq(peer.fetch(:members).first)
-    capture("06-emulator-capture-receipt") if ENV["SILVER_REPLAY_TRACE"]
   ensure
     store&.close
   end

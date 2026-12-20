@@ -1,6 +1,11 @@
 <% if label %><strong class="tile-label"><%= h(label) %></strong><% end %>
 <% if number %><span class="tile-number" aria-hidden="true"><%= format("%02d", number) %></span><% end %>
-<%= erb :sprite, locals: { url: member_portrait(member, game), size: "tile" }, layout: false %>
+<% portrait = member_portrait(member, game) %>
+<% if portrait %>
+  <%= erb :sprite, locals: { url: portrait, size: "tile" }, layout: false %>
+<% else %>
+  <span class="sprite-frame sprite-unavailable" aria-hidden="true"></span>
+<% end %>
 <% if label %>
   <% details = member_details(member, game) %>
   <% nickname = details[:nickname].to_s.strip %>

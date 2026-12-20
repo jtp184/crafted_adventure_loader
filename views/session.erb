@@ -16,7 +16,7 @@
   </div>
 </header>
 
-<div class="grid trade-grid">
+<div class="trade-grid">
   <section class="panel highlight trade-controls">
     <h2><%= {
       "ready" => "Trade controls", "offered" => "Review offer", "confirmed" => "Complete trade",
@@ -130,42 +130,26 @@
     <% end %>
   </section>
 
-  <div class="stack">
-    <section class="panel">
-      <h2>Your party</h2>
+  <section class="panel">
+    <h2>Your party</h2>
+    <ol class="sprite-grid party-grid" role="list">
+      <% @trade[:party].each_with_index do |member, index| %>
+        <li class="sprite-tile<%= " tile-outgoing" if index == @trade[:outgoing_slot] %>">
+          <%= erb :party_tile, locals: { member: member, game: @trade[:game], number: index + 1, label: nil }, layout: false %>
+          <% if index == @trade[:outgoing_slot] %><span class="badge">Offering</span><% end %>
+        </li>
+      <% end %>
+    </ol>
+    <% peer_party = @trade[:peer_party] || @trade.dig(:replay_peer, :members) %>
+    <% if peer_party %>
+      <h3>Peer party</h3>
       <ol class="sprite-grid party-grid" role="list">
-        <% @trade[:party].each_with_index do |member, index| %>
-          <li class="sprite-tile<%= " tile-outgoing" if index == @trade[:outgoing_slot] %>">
-            <%= erb :party_tile, locals: { member: member, game: @trade[:game], number: index + 1, label: nil }, layout: false %>
-            <% if index == @trade[:outgoing_slot] %><span class="badge">Offering</span><% end %>
+        <% peer_party.each_with_index do |member, index| %>
+          <li class="sprite-tile">
+            <%= erb :party_tile, locals: { member: member, game: @trade[:remote_game], number: index + 1, label: nil }, layout: false %>
           </li>
         <% end %>
       </ol>
-      <% peer_party = @trade[:peer_party] || @trade.dig(:replay_peer, :members) %>
-      <% if peer_party %>
-        <h3>Peer party</h3>
-        <ol class="sprite-grid party-grid" role="list">
-          <% peer_party.each_with_index do |member, index| %>
-            <li class="sprite-tile">
-              <%= erb :party_tile, locals: { member: member, game: @trade[:remote_game], number: index + 1, label: nil }, layout: false %>
-            </li>
-          <% end %>
-        </ol>
-      <% end %>
-    </section>
-
-    <section class="panel">
-      <h2>Trade history</h2>
-      <% if @receipts.empty? %><p class="empty">No completed trades.</p><% end %>
-      <% if @receipts.any? %>
-        <ol class="sprite-grid party-grid" role="list">
-          <% @receipts.each do |receipt| %>
-            <li class="sprite-tile" value="<%= receipt[:trade_number] %>">
-              <%= erb :party_tile, locals: { member: receipt[:pokemon], game: @trade[:game], number: receipt[:trade_number], label: nil }, layout: false %>
-            </li>
-          <% end %>
-        </ol>
-      <% end %>
-    </section>
-  </div>
+    <% end %>
+  </section>
 </div>
