@@ -1,0 +1,22 @@
+[Unit]
+Description=Crafted Adventure Loader portal
+After=NetworkManager.service
+
+[Service]
+Type=simple
+User=crafted-adventure
+Group=crafted-adventure
+StateDirectory=crafted-adventure-loader
+WorkingDirectory=/opt/crafted-adventure-loader
+Environment=RACK_ENV=production
+Environment=CRAFTED_ADVENTURE_DB=/var/lib/crafted-adventure-loader/trades.sqlite3
+Environment=CRAFTED_ADVENTURE_CATALOGS=/var/lib/crafted-adventure-loader/catalogs
+Environment=CRAFTED_ADVENTURE_LISTEN=127.0.0.1
+Environment=CRAFTED_ADVENTURE_PORT=9292
+EnvironmentFile=-/etc/crafted-adventure-loader.env
+ExecStart=/usr/bin/env bundle exec puma -C deploy/puma.rb config.ru
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

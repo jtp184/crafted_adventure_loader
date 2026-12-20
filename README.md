@@ -99,6 +99,22 @@ starts with fixed clock roles and synthetic buffers. Reception, clock
 negotiation, trade confirmation and post-trade saves still need emulator
 coverage.
 
+### Appliance deployment
+
+`deploy/crafted-adventure-loader.service` and `deploy/puma.rb` provide a
+single-process systemd deployment. Put the application in
+`/opt/crafted-adventure-loader`, create the `crafted-adventure` service
+account, and install the runtime gems with `BUNDLE_WITHOUT=test bundle install`
+using the Ruby available to that account. Put the generated catalogs in
+`/var/lib/crafted-adventure-loader/catalogs`. Systemd manages the state
+directory and the service keeps its SQLite database there.
+
+The service binds to loopback by default. Use `/etc/crafted-adventure-loader.env`
+to configure deployment-specific settings such as a Ruby executable path,
+listen address, or NetworkManager interface. The service file passed
+`systemd-analyze verify`, and the production Puma configuration served the
+portal on the development host. Pi startup and reboot checks remain pending.
+
 ### Network setup
 
 The portal can request Wi-Fi client or access point mode through NetworkManager.
@@ -121,7 +137,8 @@ access point and live switching still need deployment verification.
 | SQLite session journal and browser workflows | Implemented for simulation. Chromium verifies cancellation, two consecutive trades, original trainer identity, reusable teams and reconciliation. |
 | Live link session and ordered pairing coverage | All 25 emulator pairs pass isolated serial buffer transfer. Full linked trades through game menus and a live portal transport are pending. See [RESEARCH.md](RESEARCH.md#verification-status). |
 | Wi-Fi client and access point | Portal controls and rollback logic implemented. NetworkManager command behavior is covered by a test double. Live deployment is pending. |
-| Pi/Pico transport and appliance packaging | Pending. Requires connection, timing, load and reboot checks. |
+| Appliance service | systemd unit and production Puma configuration verified on the development host. Pi provisioning and reboot checks are pending. |
+| Pi/Pico link transport | Pending first cable connection, timing and load measurements. |
 
 The first cartridge demonstration should cancel an offer, complete two trades
 without leaving the room, then restart the appliance and verify the final party
