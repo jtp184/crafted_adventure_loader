@@ -126,12 +126,15 @@
       <% if @sessions.empty? %>
         <p class="empty">Your trade sessions will appear here.</p>
       <% else %>
-        <ul class="session-list">
+        <ul class="session-list sprite-grid" role="list">
           <% @sessions.reverse_each do |trade| %>
-            <li><a href="/sessions/<%= trade[:id] %>">
-              <span><strong><%= h(trade[:trainer][:name]) %></strong><small><%= h(trade[:game].capitalize) %> ↔ <%= h(trade[:remote_game].capitalize) %></small></span>
-              <span class="badge" data-phase="<%= h(trade[:phase]) %>"><%= h(trade[:phase].capitalize) %></span>
-            </a></li>
+            <li>
+              <a class="sprite-tile" href="/sessions/<%= trade[:id] %>">
+                <%= erb :sprite, locals: { url: settings.sprites.trainer(trade[:trainer][:sprite]), size: "tile" }, layout: false %>
+                <span><strong><%= h(trade[:trainer][:name]) %></strong><small><%= h(trade[:game].capitalize) %> ↔ <%= h(trade[:remote_game].capitalize) %></small></span>
+                <span class="badge" data-phase="<%= h(trade[:phase]) %>"><%= h(trade[:phase].capitalize) %></span>
+              </a>
+            </li>
           <% end %>
         </ul>
       <% end %>

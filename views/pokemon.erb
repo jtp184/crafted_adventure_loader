@@ -11,16 +11,18 @@
     <form id="defaults">
       <% first_portrait = @catalog.fetch(:pokemon).first %>
       <% preview = first_portrait && settings.sprites.portrait(@game, first_portrait) %>
-      <div class="sprite-frame sprite-portrait" id="species-portrait" <%= "hidden" unless preview %>>
-        <img <% if preview %>src="<%= h(preview) %>"<% end %> alt="">
+      <div class="species-picker">
+        <div class="sprite-frame sprite-portrait" id="species-portrait" <%= "hidden" unless preview %>>
+          <img <% if preview %>src="<%= h(preview) %>"<% end %> alt="">
+        </div>
+        <label>Species
+          <select name="species">
+            <% @catalog.fetch(:pokemon).each do |mon| %>
+              <option value="<%= mon[:id] %>" data-portrait="<%= h(settings.sprites.portrait(@game, mon)) %>"><%= h(mon[:symbol].tr("_", " ").capitalize) %></option>
+            <% end %>
+          </select>
+        </label>
       </div>
-      <label>Species
-        <select name="species">
-          <% @catalog.fetch(:pokemon).each do |mon| %>
-            <option value="<%= mon[:id] %>" data-portrait="<%= h(settings.sprites.portrait(@game, mon)) %>"><%= h(mon[:symbol].tr("_", " ").capitalize) %></option>
-          <% end %>
-        </select>
-      </label>
       <div class="field-row">
         <label>Level <input type="number" name="level" min="1" max="100" value="5" required></label>
         <label>Original trainer ID <input type="number" name="trainer_id" min="0" max="65535" value="0" required></label>
@@ -39,7 +41,7 @@
         <label>Original trainer name <input name="ot" required></label>
         <label>Nickname <input name="nickname" required></label>
       </div>
-      <label>Fields JSON <textarea name="fields" rows="11" required spellcheck="false" placeholder="Fill defaults or paste record fields"></textarea></label>
+      <label>Fields JSON <textarea name="fields" rows="16" required spellcheck="false" placeholder="Fill defaults or paste record fields"></textarea></label>
       <button>Encode Pokémon</button>
       <p class="feedback" role="status" id="encode-status"></p>
     </form>
@@ -51,7 +53,7 @@
       <button id="add-to-draft" type="button" disabled>Add to team draft</button>
       <p class="feedback" role="status" id="builder-status"></p>
     </div>
-    <label>Party member JSON <textarea id="member-json" rows="5" readonly placeholder="Encode the Pokémon to see its party member JSON"></textarea></label>
+    <label>Party member JSON <textarea id="member-json" rows="7" readonly placeholder="Encode the Pokémon to see its party member JSON"></textarea></label>
   </section>
 </div>
 <script src="/pokemon.js" defer></script>

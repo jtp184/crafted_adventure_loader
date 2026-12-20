@@ -5,7 +5,7 @@ Pokémon Cable Club. It brings trainer profiles, team building, trades, and a
 persistent collection together in one portal designed for a Raspberry Pi and
 Game Boy link cable.
 
-![Trade Center showing the outgoing and incoming Pokémon, both parties, and their icons](docs/screenshots/02-trade-offer.png)
+![Trade Center with side-by-side offer sprites and grids for both parties](docs/screenshots/02-trade-offer.png)
 
 ## Get started
 

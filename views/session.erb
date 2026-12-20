@@ -23,19 +23,11 @@
     <% if @trade[:incoming] %>
       <% outgoing = @trade[:party].fetch(@trade[:outgoing_slot]) %>
       <div class="offer">
-        <div>
-          <span>Sending</span>
-          <strong class="sprite-row">
-            <%= erb :sprite, locals: { url: member_icon(outgoing, @trade[:game]), size: "icon" }, layout: false %>
-            <%= h(record_summary(outgoing, @trade[:game])) %>
-          </strong>
+        <div class="sprite-tile">
+          <%= erb :party_tile, locals: { member: outgoing, game: @trade[:game], number: nil, label: "Sending" }, layout: false %>
         </div>
-        <div>
-          <span>Receiving</span>
-          <strong class="sprite-row">
-            <%= erb :sprite, locals: { url: member_icon(@trade[:incoming], @trade[:game]), size: "icon" }, layout: false %>
-            <%= h(record_summary(@trade[:incoming], @trade[:game])) %>
-          </strong>
+        <div class="sprite-tile">
+          <%= erb :party_tile, locals: { member: @trade[:incoming], game: @trade[:game], number: nil, label: "Receiving" }, layout: false %>
         </div>
       </div>
       <% if @trade[:warnings]&.any? %>
@@ -138,23 +130,21 @@
   <div class="stack">
     <section class="panel">
       <h2>Your party</h2>
-      <ol class="record-list">
-        <% @trade[:party].each do |member| %>
-          <li><span class="sprite-row">
-            <%= erb :sprite, locals: { url: member_icon(member, @trade[:game]), size: "icon" }, layout: false %>
-            <span><%= h(record_summary(member, @trade[:game])) %></span>
-          </span></li>
+      <ol class="sprite-grid party-grid" role="list">
+        <% @trade[:party].each_with_index do |member, index| %>
+          <li class="sprite-tile">
+            <%= erb :party_tile, locals: { member: member, game: @trade[:game], number: index + 1, label: nil }, layout: false %>
+          </li>
         <% end %>
       </ol>
       <% peer_party = @trade[:peer_party] || @trade.dig(:replay_peer, :members) %>
       <% if peer_party %>
         <h3>Peer party</h3>
-        <ol class="record-list">
-          <% peer_party.each do |member| %>
-            <li><span class="sprite-row">
-              <%= erb :sprite, locals: { url: member_icon(member, @trade[:remote_game]), size: "icon" }, layout: false %>
-              <span><%= h(record_summary(member, @trade[:remote_game])) %></span>
-            </span></li>
+        <ol class="sprite-grid party-grid" role="list">
+          <% peer_party.each_with_index do |member, index| %>
+            <li class="sprite-tile">
+              <%= erb :party_tile, locals: { member: member, game: @trade[:remote_game], number: index + 1, label: nil }, layout: false %>
+            </li>
           <% end %>
         </ol>
       <% end %>
@@ -163,14 +153,15 @@
     <section class="panel">
       <h2>Trade history</h2>
       <% if @receipts.empty? %><p class="empty">No completed trades.</p><% end %>
-      <ol class="record-list">
-        <% @receipts.each do |receipt| %>
-          <li value="<%= receipt[:trade_number] %>"><span class="sprite-row">
-            <%= erb :sprite, locals: { url: member_icon(receipt[:pokemon], @trade[:game]), size: "icon" }, layout: false %>
-            <span><%= h(record_summary(receipt[:pokemon], @trade[:game])) %></span>
-          </span></li>
-        <% end %>
-      </ol>
+      <% if @receipts.any? %>
+        <ol class="sprite-grid party-grid" role="list">
+          <% @receipts.each do |receipt| %>
+            <li class="sprite-tile" value="<%= receipt[:trade_number] %>">
+              <%= erb :party_tile, locals: { member: receipt[:pokemon], game: @trade[:game], number: receipt[:trade_number], label: nil }, layout: false %>
+            </li>
+          <% end %>
+        </ol>
+      <% end %>
     </section>
   </div>
 </div>
