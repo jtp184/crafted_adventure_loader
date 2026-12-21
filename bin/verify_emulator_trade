@@ -31,37 +31,67 @@ module CraftedAdventureLoader
     end
 
     def verify
-      trace, observations, status = Dir.mktmpdir("crafted-trade-menus") do |directory|
+      Dir.mktmpdir("crafted-trade-menus") do |directory|
         arguments = @files.each_with_index.flat_map do |basename, endpoint|
           path = File.join(directory, "endpoint-#{endpoint}.txt")
-          File.write(path, setup(endpoint))
+          File.write(path, setup(endpoint) + "save_battery #{path}.sav\n")
           ["#{basename}.gbc", path]
         end
-        Open3.capture3(@probe, *arguments)
-      end
-      destination = File.expand_path(ENV.fetch("EMULATOR_MENU_OUTPUT", "../local/emulator/menus"), __dir__)
-      FileUtils.mkdir_p(destination)
-      prefix = File.join(destination, @games.join("-"))
-      File.write("#{prefix}.csv", trace)
-      File.write("#{prefix}.log", observations)
-      raise "Trade did not finish. See #{prefix}.log" unless status.success?
+        trace, observations, status = Open3.capture3(@probe, *arguments)
+        write_logs(trace, observations)
+        raise "Trade did not finish. See #{@log_path}" unless status.success?
 
-      @games.each_index do |endpoint|
-        verify_endpoint(observations, endpoint)
+        @games.each_index do |endpoint|
+          memory = verify_endpoint(observations, endpoint)
+          verify_reopened_save(endpoint, "#{arguments[endpoint * 2 + 1]}.sav", memory)
+        end
       end
-      puts "#{@games.join(' / ')}: canceled once, traded twice, and verified both SRAM parties"
+      puts "#{@games.join(' / ')}: canceled once, traded twice, and reloaded both SRAM parties"
     end
 
     private
 
-    def setup(endpoint)
+    def write_logs(trace, observations)
+      destination = File.expand_path(ENV.fetch("EMULATOR_MENU_OUTPUT", "../local/emulator/menus"), __dir__)
+      FileUtils.mkdir_p(destination)
+      prefix = File.join(destination, @games.join("-"))
+      File.write("#{prefix}.csv", trace)
+      @log_path = "#{prefix}.log"
+      File.write(@log_path, observations)
+    end
+
+    def verify_reopened_save(endpoint, battery, expected)
       symbols = @symbols.fetch(endpoint)
-      # Complete the window setup in GameInit and use the game's native stack.
-      boot = [
+      boot = boot_script(endpoint)
+      instructions = [
+        "load_battery #{battery}", *boot,
+        *call_routine(endpoint, "TryLoadSaveFile"),
+        "dump %x %x" % [address(symbols, "wPartyCount"), memory_length(endpoint)]
+      ]
+      output, error, status = Open3.capture3(@probe, "#{@files.fetch(endpoint)}.gbc",
+                                             stdin_data: instructions.join("\n") + "\n")
+      raise "Could not reload side #{endpoint + 1}: #{error}" unless status.success?
+      raise "Reloaded party differs for side #{endpoint + 1}" unless output.strip == expected.unpack1("H*")
+    end
+
+    def boot_script(endpoint)
+      symbols = @symbols.fetch(endpoint)
+      # Complete GameInit's window setup before entering the Gen II link code.
+      [
         "stack %x" % (address(symbols, "wStackTop") - 1),
         "poke ff40 e3", "af 11b0",
         "run 0 %x %x" % [address(symbols, "_Start"), address(symbols, "IntroSequence")]
       ]
+    end
+
+    def call_routine(endpoint, routine)
+      symbols = @symbols.fetch(endpoint)
+      bank, entry = symbols.fetch(routine)
+      ["poke %x %x" % [address(symbols, "hROMBank"), bank], "run %x %x c000" % [bank, entry]]
+    end
+
+    def setup(endpoint)
+      symbols = @symbols.fetch(endpoint)
       start = symbols.fetch("Gen2ToGen2LinkComms")
       clock = endpoint.zero? ? 2 : 1
       roster = STARTING_SPECIES.fetch(endpoint)
@@ -81,20 +111,26 @@ module CraftedAdventureLoader
         "wPartyMonOTs" => trainer * PARTY_LENGTH,
         "wPartyMonNicknames" => roster.flat_map { |dex| nickname(dex) }
       }
+      script(endpoint, start, MENU_START, WATCHES, "sPokemonData", data) { |button| inputs_for(button) }
+    end
+
+    def script(endpoint, start, menu, checkpoints, save, data)
+      symbols = @symbols.fetch(endpoint)
       pokes = data.flat_map do |symbol, bytes|
         location = symbol.is_a?(Integer) ? symbol : address(symbols, symbol)
         bytes.map.with_index { |byte, index| "poke %x %x" % [location + index, byte] }
       end
       inputs = TRADE_BUTTONS.flat_map do |confirmation|
-        inputs_for(confirmation).map { |symbol, mask| "key %x %x %x" % [*symbols.fetch(symbol), mask] }
+        yield(confirmation).map { |symbol, mask| "key %x %x %x" % [*symbols.fetch(symbol), mask] }
       end
-      watches = WATCHES.map { |symbol| "watch %x %x" % symbols.fetch(symbol) }
+      watches = checkpoints.map { |symbol| "watch %x %x" % symbols.fetch(symbol) }
       output = [
         "result %x %x" % [address(symbols, "wPartyCount"), memory_length(endpoint)],
-        "battery %x %x %x" % [*symbols.fetch("sPokemonData"), memory_length(endpoint)],
-        "link %x %x %x" % [*start, address(symbols, MENU_START)]
+        "battery %x %x %x" % [*symbols.fetch(save), memory_length(endpoint)],
+        "link %x %x %x" % [*start, address(symbols, menu)]
       ]
-      [*boot, *pokes, *inputs, *watches, *output].join("\n") + "\n"
+      [*boot_script(endpoint), *pokes, *call_routine(endpoint, "_SaveGameData"),
+       "poke %x %x" % [address(symbols, "hROMBank"), start.first], *inputs, *watches, *output].join("\n") + "\n"
     end
 
     def inputs_for(confirmation)
@@ -112,10 +148,10 @@ module CraftedAdventureLoader
     def codec(endpoint) = RecordCodec.new(game: @games.fetch(endpoint), kind: :party)
     def memory_length(endpoint) = 8 + 6 * (codec(endpoint).length + 11) + PARTY_LENGTH * 11
 
-    def record(endpoint, dex)
+    def record(endpoint, species)
       record_codec = codec(endpoint)
       decoded = record_codec.decode("\0" * record_codec.length).merge(
-        species: dex, moves: [33, 0, 0, 0], ot_id: ((endpoint + 1) << 8) | dex,
+        species: species, moves: [33, 0, 0, 0], ot_id: ot_id(endpoint, species),
         level: 12, hp: 33, max_hp: 33
       )
       decoded[:pp][0] = { remaining: 35, ups: 0 }
@@ -124,6 +160,7 @@ module CraftedAdventureLoader
 
     def names(endpoint) = [0x80 + endpoint, *[0x50] * 10]
     def nickname(species) = [0x80 + species, *[0x50] * 10]
+    def ot_id(endpoint, species) = ((endpoint + 1) << 8) | species
 
     def address(symbols, symbol) = symbols.fetch(symbol).last
 
@@ -146,12 +183,13 @@ module CraftedAdventureLoader
       roster.each_with_index do |dex, slot|
         mon = record_codec.decode(memory.byteslice(8 + slot * record_codec.length, record_codec.length))
         raise "Wrong final species or OT ID on side #{player}" unless
-          mon.values_at(:species, :ot_id) == [dex, ((source + 1) << 8) | dex]
+          mon.values_at(:species, :ot_id) == [dex, ot_id(source, dex)]
 
         ot = memory.byteslice(8 + 6 * record_codec.length + slot * 11, 11).bytes
         nick = memory.byteslice(8 + 6 * (record_codec.length + 11) + slot * 11, 11).bytes
         raise "Wrong final OT or nickname on side #{player}" unless ot == names(source) && nick == nickname(dex)
       end
+      memory
     end
 
     def extract(lines, prefix)

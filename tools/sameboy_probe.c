@@ -15,9 +15,9 @@ static GB_registers_t *set_entry(GB_gameboy_t *gb, unsigned bank, unsigned entry
     return registers;
 }
 
-static int execute(GB_gameboy_t *gb, unsigned bank, unsigned entry, unsigned stop)
+static int execute(GB_gameboy_t *gb, unsigned bank, unsigned entry, unsigned stop, unsigned stack)
 {
-    GB_registers_t *registers = set_entry(gb, bank, entry, 0xdffe);
+    GB_registers_t *registers = set_entry(gb, bank, entry, stack);
     for (unsigned i = 0; i < 2000000; i++) {
         if (registers->pc == stop) return 0;
         GB_run(gb);
@@ -67,11 +67,12 @@ typedef struct {
     unsigned watch_count;
     unsigned dump, dump_size;
     unsigned save_bank, save_address, save_size;
+    char battery_path[512];
 } Script;
 
 static int configure(GB_gameboy_t *gb, FILE *input, unsigned *stop, Script *script)
 {
-    char line[128];
+    char line[528];
     int result = 0;
     unsigned stack = 0xdffe;
     while (fgets(line, sizeof(line), input)) {
@@ -113,6 +114,16 @@ static int configure(GB_gameboy_t *gb, FILE *input, unsigned *stop, Script *scri
             script->save_address = b;
             script->save_size = c;
         }
+        else if (script && sscanf(line, "save_battery %511[^\n]", script->battery_path) == 1) {
+            continue;
+        }
+        else if (strncmp(line, "load_battery ", 13) == 0) {
+            line[strcspn(line, "\n")] = '\0';
+            if (GB_load_battery(gb, line + 13) != 0) {
+                fprintf(stderr, "Cannot load battery: %s\n", line + 13);
+                return 1;
+            }
+        }
         else if (sscanf(line, "link %x %x %x", &a, &b, &c) == 3 && stop) {
             // Use WRAM for the four-byte trampoline. HRAM holds the game's OAM DMA routine.
             set_entry(gb, a, 0xc004, stack);
@@ -123,7 +134,7 @@ static int configure(GB_gameboy_t *gb, FILE *input, unsigned *stop, Script *scri
             *stop = c;
         }
         else if (sscanf(line, "run %x %x %x", &a, &b, &c) == 3) {
-            result = execute(gb, a, b, c);
+            result = execute(gb, a, b, c, stack);
             if (result) break;
         }
         else {
@@ -263,6 +274,11 @@ static int pair(char **args)
         for (unsigned i = 0; i < 2; i++) {
             Endpoint *endpoint = &sides[i];
             Script *script = &endpoint->script;
+            if (script->battery_path[0] && GB_save_battery(endpoint->gb, script->battery_path) != 0) {
+                fprintf(stderr, "Cannot save battery: %s\n", script->battery_path);
+                result = 1;
+                break;
+            }
             if (script->dump_size) {
                 fprintf(stderr, "party %u,", endpoint->player);
                 for (unsigned j = 0; j < script->dump_size; j++) {

@@ -93,11 +93,12 @@ SameBoy instances, exchanges random, party and patch buffers in both
 directions, and records 75 CSV traces under `local/emulator/traces/`. It
 starts with fixed clock roles and synthetic buffers.
 
-The stock menu check boots the Gold or Silver ROMs, seeds two parties and
-clock roles, and enters the Trade Center exchange. It sends joypad input
-through one cancellation and two consecutive trades and compares both games'
-working parties to the bytes saved in SRAM. Logs and serial traces go under
-`local/emulator/menus/`.
+The stock menu check boots two Gold, Silver or Crystal ROMs, seeds a valid
+save, party and clock role for each, then enters the Trade Center exchange.
+It sends joypad input through one cancellation and two consecutive trades,
+compares the working parties with SRAM, and reloads each battery save in a
+fresh emulator through the ROM's checksum-validated load routine. Logs and
+serial traces go under `local/emulator/menus/`.
 
 ```sh
 bin/verify_emulator_trade ./local/emulator/sameboy_probe \
