@@ -70,7 +70,7 @@ typedef struct {
     char battery_path[512];
 } Script;
 
-static int configure(GB_gameboy_t *gb, FILE *input, unsigned *stop, Script *script)
+static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
 {
     char line[528];
     int result = 0;
@@ -131,7 +131,7 @@ static int configure(GB_gameboy_t *gb, FILE *input, unsigned *stop, Script *scri
             GB_write_memory(gb, 0xc005, 0xc3); /* jp entry */
             GB_write_memory(gb, 0xc006, b & 0xff);
             GB_write_memory(gb, 0xc007, b >> 8);
-            *stop = c;
+            *stop = (Input){c < 0x4000 || c >= 0x8000 ? 0 : a, c, 0};
         }
         else if (sscanf(line, "run %x %x %x", &a, &b, &c) == 3) {
             result = execute(gb, a, b, c, stack);
@@ -150,7 +150,7 @@ typedef struct {
     GB_gameboy_t *gb;
     GB_gameboy_t *peer;
     unsigned long long ticks;
-    unsigned stop;
+    Input stop;
     unsigned bits, out, in;
     bool pending;
     unsigned player;
@@ -163,7 +163,7 @@ typedef struct {
 static bool at_checkpoint(GB_gameboy_t *gb, uint16_t address, Input point)
 {
     if (address != point.address) return false;
-    if (address < 0x4000) return point.bank == 0;
+    if (address < 0x4000 || address >= 0x8000) return point.bank == 0;
 
     uint16_t bank;
     GB_get_direct_access(gb, GB_DIRECT_ACCESS_ROM, NULL, &bank);
@@ -190,7 +190,7 @@ static void scripted_input(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
 static bool finished(Endpoint *endpoint)
 {
     return endpoint->script.next == endpoint->script.count &&
-           GB_get_registers(endpoint->gb)->pc == endpoint->stop;
+           at_checkpoint(endpoint->gb, GB_get_registers(endpoint->gb)->pc, endpoint->stop);
 }
 
 
@@ -230,7 +230,7 @@ static int pair(char **args)
         }
         int error = configure(endpoint->gb, input, &endpoint->stop, &endpoint->script);
         fclose(input);
-        if (error || !endpoint->stop) goto cleanup;
+        if (error || !endpoint->stop.address) goto cleanup;
         endpoint->player = i + 1;
     }
     for (unsigned i = 0; i < 2; i++) {

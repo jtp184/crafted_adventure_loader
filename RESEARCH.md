@@ -94,11 +94,14 @@ directions, and exchanges mail through the native Gen II mail routine for
 the nine Gold, Silver and Crystal pairs. It records 84 CSV traces under
 `local/emulator/traces/`, using fixed clock roles and synthetic buffers.
 
-The stock menu check boots two Gold, Silver or Crystal ROMs, seeds a valid
-save, party and clock role for each, then enters the Trade Center exchange.
+The stock menu check boots any two supported ROMs, seeds a valid
+save, party and clock role for each, then enters the Trade Center or Time
+Capsule exchange.
 It sends joypad input through one cancellation and two consecutive trades,
 compares the working parties with SRAM, and reloads each battery save in a
-fresh emulator through the ROM's checksum-validated load routine. Logs and
+fresh emulator through the ROM's checksum-validated load routine. For Time
+Capsule pairs the probe stops after the second save, at the entry to the
+next exchange, so both ROMs prove they completed the save. Logs and
 serial traces go under `local/emulator/menus/`.
 
 ```sh
