@@ -1,4 +1,5 @@
 <% @page_title = @trade[:room].split("_").map(&:capitalize).join(" ") %>
+<% peer_game = @trade.dig(:replay_peer, :game) || @trade[:remote_game] %>
 <header class="page-heading">
   <a class="back-link" href="/">← Dashboard</a>
   <div class="heading-row">
@@ -80,7 +81,7 @@
                 <select name="peer_slot">
                   <% replay_members = @trade.dig(:replay_peer, :members) %>
                   <% (replay_members&.size || 6).times do |slot| %>
-                    <option value="<%= slot %>"><%= slot + 1 %><%= " · #{h(record_summary(replay_members[slot], @trade[:remote_game]))}" if replay_members %></option>
+                    <option value="<%= slot %>"><%= slot + 1 %><%= " · #{h(record_summary(replay_members[slot], peer_game))}" if replay_members %></option>
                   <% end %>
                 </select>
               </label>
@@ -146,7 +147,7 @@
       <ol class="sprite-grid party-grid" role="list">
         <% peer_party.each_with_index do |member, index| %>
           <li class="sprite-tile">
-            <%= erb :party_tile, locals: { member: member, game: @trade[:remote_game], number: index + 1, label: nil }, layout: false %>
+            <%= erb :party_tile, locals: { member: member, game: peer_game, number: index + 1, label: nil }, layout: false %>
           </li>
         <% end %>
       </ol>

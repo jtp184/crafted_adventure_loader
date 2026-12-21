@@ -110,8 +110,9 @@ See [MILESTONES.md](MILESTONES.md) for coverage and outstanding checks.
 
 ### Replay an emulator peer in the portal
 
-Open a native Silver-versus-Silver session in the portal. Attach a capture to
-that session using its numeric ID from the URL.
+Open a session in the portal and attach a matching capture using its numeric
+ID from the URL. For example, use a Silver-versus-Silver session with the
+following trace prefix.
 
 ```sh
 bin/replay_emulator_peer SESSION_ID local/emulator/traces/silver-silver
@@ -123,7 +124,9 @@ offer keeps the captured peer available. Completing one consumes the snapshot
 so a second trade requires a fresh capture. Replay reads the random, party
 and patch traces and retains mail when the matching mail trace is present.
 Older captures use an empty mail frame. Completion is a browser action. This workflow leaves live cable confirmation and cartridge saving
-for the full transport.
+for the full transport. Time Capsule captures carry Gen I records from both
+endpoints. The portal displays the captured wire records and converts a
+received record to Gen II when the active team uses that format.
 
 The Chromium suite can use the actual Silver capture in its replay example.
 
@@ -143,7 +146,9 @@ bin/exchange_emulator_peer SESSION_ID PEER_TEAM_ID ./local/emulator/sameboy_prob
 
 Run the command again after completing a replay trade to exchange the current
 working party. The runner compares both directions and attaches the peer data
-only if the session revision still matches. It uses the ROM serial routines
+only if the session revision still matches. For mixed-generation pairings
+the runner converts the Gen II team to the Gen I wire format before exchange.
+It uses the ROM serial routines
 with a supplied peer team and leaves the menus and save routines out of the
 exchange.
 

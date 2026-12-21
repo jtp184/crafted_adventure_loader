@@ -15,14 +15,23 @@ path = ENV.fetch("CRAFTED_ADVENTURE_DB", File.expand_path("../local/trades.sqlit
 catalog_dir = ENV.fetch("CRAFTED_ADVENTURE_CATALOGS", File.expand_path("../local/catalogs", __dir__))
 abort "Portal database does not exist: #{path}" unless File.file?(path)
 
-def wire_party(members, trainer, catalog_dir, game)
+def read_catalog(directory, game)
+  JSON.parse(File.read(File.join(directory, "#{game}.json")), symbolize_names: true)
+end
+
+def wire_party(members, trainer, catalog_dir, game, wire_game)
   loader = CraftedAdventureLoader
-  catalog = JSON.parse(File.read(File.join(catalog_dir, "#{game}.json")), symbolize_names: true)
+  catalog = read_catalog(catalog_dir, game)
+  capsule = loader::TimeCapsule.new(gen1: read_catalog(catalog_dir, wire_game), gen2: catalog) if wire_game != game
   name = loader::NameCodec.new(catalog.fetch(:charmap)).encode(trainer.fetch(:name))
   roster = members.map do |entry|
     record, ot, nickname = entry.values_at(:record, :ot, :nickname).map { |hex| [hex].pack("H*") }
-    loader::PartyPacket::Member.new(record: record, ot: ot, nickname: nickname,
-                                   species: entry.fetch(:species, record.getbyte(0)))
+    species = entry.fetch(:species, record.getbyte(0))
+    if capsule
+      record = capsule.to_gen1(record).converted
+      species = record.getbyte(0)
+    end
+    loader::PartyPacket::Member.new(record: record, ot: ot, nickname: nickname, species: species)
   end
   loader::PartyPacket::Party.new(trainer_name: name, trainer_id: trainer.fetch(:trainer_id), members: roster)
 end
@@ -32,12 +41,11 @@ begin
   session = store.session(id)
   peer_team = store.teams.find { |entry| entry[:id] == team_id } || abort("Unknown peer team")
   mode = loader::LinkMode.new(handheld: session.fetch(:remote_game), appliance: session.fetch(:game))
-  abort "This runner supports native pairings" if mode.conversion?
   abort "Peer team must use #{mode.handheld}" unless peer_team.fetch(:game) == mode.handheld.to_s
   abort "Session must be ready for another exchange" unless session.fetch(:phase) == "ready"
 
-  peer = wire_party(peer_team.fetch(:party), { name: "PEER", trainer_id: 0 }, catalog_dir, mode.handheld)
-  local = wire_party(session.fetch(:party), session.fetch(:trainer), catalog_dir, mode.appliance)
+  peer = wire_party(peer_team.fetch(:party), { name: "PEER", trainer_id: 0 }, catalog_dir, mode.handheld, mode.wire_game_for(mode.handheld))
+  local = wire_party(session.fetch(:party), session.fetch(:trainer), catalog_dir, mode.appliance, mode.wire_game_for(mode.appliance))
   exchange = loader::LinkExchange.new(mode)
   emulator = loader::EmulatorTransport.new(probe: probe, roots: loader::GAMES.values.uniq.zip(ARGV.drop(3)).to_h)
   traces = emulator.exchange_frames(mode,

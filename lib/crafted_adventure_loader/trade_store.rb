@@ -106,7 +106,14 @@ module CraftedAdventureLoader
 
     def attach_replay_peer(id, revision:, peer:)
       update(id, revision, "ready") do |state|
-        validate_party(state.fetch(:remote_game), peer.fetch(:members))
+        remote = state.fetch(:remote_game)
+        mode = LinkMode.new(handheld: remote, appliance: state.fetch(:game))
+        game = peer.fetch(:game, remote)
+        unless game == remote || game == mode.wire_game_for(mode.handheld).to_s
+          raise ArgumentError, "Capture format does not match the peer game"
+        end
+
+        validate_party(game, peer.fetch(:members))
         state.merge(replay_peer: peer)
       end
     end
@@ -118,8 +125,13 @@ module CraftedAdventureLoader
         end
 
         replay = peer_party.nil?
-        peer_party ||= state.fetch(:replay_peer).fetch(:members)
-        validate_party(state.fetch(:remote_game), peer_party)
+        peer_game = state.fetch(:remote_game)
+        if replay
+          snapshot = state[:replay_peer] || raise(Conflict, "No emulator capture is attached")
+          peer_party = snapshot.fetch(:members)
+          peer_game = snapshot.fetch(:game, peer_game)
+        end
+        validate_party(peer_game, peer_party)
         unless outgoing_slot.is_a?(Integer) && outgoing_slot.between?(0, state[:party].length - 1) &&
                peer_slot.is_a?(Integer) && peer_slot.between?(0, peer_party.length - 1)
           raise ArgumentError, "Invalid trade slot"
@@ -128,7 +140,7 @@ module CraftedAdventureLoader
         incoming = peer_party.fetch(peer_slot)
         warnings = []
         if state[:room] == "time_capsule"
-          incoming, warnings = convert_offer(state, peer_party, incoming)
+          incoming, warnings = convert_offer(state, peer_game, peer_party, incoming)
         end
 
         state.merge(phase: "offered", peer_party: peer_party, warnings: warnings,
@@ -280,11 +292,14 @@ module CraftedAdventureLoader
       end
     end
 
-    def convert_offer(state, peer_party, incoming)
+    def convert_offer(state, peer_game, peer_party, incoming)
       games = [state.fetch(:game), state.fetch(:remote_game)]
       red_game, johto_game = games.partition { |game| GAMES.fetch(game.to_sym) == "pokered" }.map(&:first)
-      capsule = TimeCapsule.new(gen1: @catalog.call(red_game), gen2: @catalog.call(johto_game))
       receiving_gen1 = state.fetch(:game) == red_game
+      # A Gen II peer's capture has already been converted by its ROM.
+      return [incoming, []] if receiving_gen1 && peer_game == red_game
+
+      capsule = TimeCapsule.new(gen1: @catalog.call(red_game), gen2: @catalog.call(johto_game))
       gen2_party = receiving_gen1 ? peer_party : state.fetch(:party)
       issues = capsule.party_restrictions(gen2_party.map { |member| [member.fetch(:record)].pack("H*") })
       unless issues.empty?

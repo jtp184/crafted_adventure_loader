@@ -79,6 +79,13 @@ RSpec.describe CraftedAdventureLoader::TradeStore do
       expect(completed.fetch(:party).last.fetch(:species)).to eq(species)
       expect(@store.history(id).first.fetch(:pokemon).fetch(:species)).to eq(species)
     end
+
+    captured = @store.start_session(trainer_id: @trainer, team_id: red_team, remote_game: "silver")
+    @store.attach_replay_peer(captured, revision: 0, peer: { game: "red", members: [red_member] })
+    staged = @store.propose(captured, revision: 1, outgoing_slot: 0, peer_slot: 0)
+    expect(staged.fetch(:incoming)).to eq(red_member)
+    @store.confirm(captured, revision: 2)
+    expect(@store.complete(captured, trade_number: 1, replay_only: true).fetch(:party)).to eq([red_member])
   end
 
   def restart

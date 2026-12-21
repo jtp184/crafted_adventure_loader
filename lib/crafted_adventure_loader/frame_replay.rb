@@ -3,8 +3,6 @@ require "csv"
 module CraftedAdventureLoader
   class FrameReplay
     def initialize(mode)
-      raise ArgumentError, "Frame replay currently requires a native game pairing" if mode.conversion?
-
       @mode = mode
       @exchange = LinkExchange.new(mode)
     end
@@ -37,6 +35,9 @@ module CraftedAdventureLoader
             ot: member.ot.unpack1("H*"), nickname: member.nickname.unpack1("H*") }
         end
       }
+      source = direction == "outgoing" ? @mode.handheld : @mode.appliance
+      wire_game = @mode.wire_game_for(source)
+      peer[:game] = wire_game.to_s if source != wire_game
       peer[:mail] = decoded.mail.map { |entry| entry.unpack1("H*") } if mail
       peer
     end

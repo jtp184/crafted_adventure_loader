@@ -12,6 +12,12 @@ module CraftedAdventureLoader
     def conversion? = @handheld_gen1 != @appliance_gen1
     def gen1_wire? = @handheld_gen1 || @appliance_gen1
     def handheld_room = !@handheld_gen1 && @appliance_gen1 ? :time_capsule : :trade_center
+    def wire_game_for(game)
+      return game unless conversion?
+
+      @handheld_gen1 ? handheld : appliance
+    end
+
     def action_prefix = gen1_wire? ? 0x60 : 0x70
 
     def self.matrix
