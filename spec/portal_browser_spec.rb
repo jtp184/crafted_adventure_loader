@@ -180,8 +180,8 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
   end
 
   it "drives two saved ROM trades and a cancellation through the browser" do
-    probe, gold, crystal = ENV.values_at("LIVE_PROBE", "LIVE_POKEGOLD", "LIVE_POKECRYSTAL")
-    skip "Set LIVE_PROBE, LIVE_POKEGOLD and LIVE_POKECRYSTAL to run stock menu integration" unless probe && gold && crystal
+    probe, red, gold, crystal = ENV.values_at("LIVE_PROBE", "LIVE_POKERED", "LIVE_POKEGOLD", "LIVE_POKECRYSTAL")
+    skip "Set LIVE_PROBE and the three LIVE_POKE checkout paths to run stock menu integration" unless probe && red && gold && crystal
 
     loader = CraftedAdventureLoader
     Capybara.app.set :simulation, false
@@ -204,7 +204,7 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     log = File.join(@workspace, "live-probe.log")
     runner = Process.spawn({ "CRAFTED_ADVENTURE_DB" => @database_path, "CRAFTED_ADVENTURE_CATALOGS" => @catalog_dir },
                            File.join(BrowserSupport::ROOT, "bin/live_emulator_peer"), id.to_s, peer_team.to_s,
-                           probe, gold, crystal, out: log, err: [:child, :out], pgroup: true)
+                           probe, red, gold, crystal, out: log, err: [:child, :out], pgroup: true)
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
     until store.session(id)[:live_peer]
       raise "Probe did not attach: #{File.read(log)}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline

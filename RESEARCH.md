@@ -164,12 +164,12 @@ exchange.
 
 ### Control a linked emulator from the portal
 
-Start the portal and open a native Gold, Silver or Crystal session. Choose a
+Start the portal and open a session for the desired game pairing. Choose a
 saved peer team for the handheld game. Start the live runner with both IDs.
 
 ```sh
 bin/live_emulator_peer SESSION_ID PEER_TEAM_ID ./local/emulator/sameboy_probe \
-  local/build/pokegold ../../pret/pokecrystal
+  local/build/pokered local/build/pokegold ../../pret/pokecrystal
 ```
 
 Reload once the runner prints that the emulator is ready. Stage an offer from
@@ -180,8 +180,8 @@ It uses both saved parties for the next trade. End the session in the browser
 to stop the runner and archive the final party.
 
 The optional Chromium integration drives this path with the actual compiled
-probe. Set `LIVE_PROBE`, `LIVE_POKEGOLD` and `LIVE_POKECRYSTAL` to absolute paths
-and run `BROWSER_SPECS=1 bundle exec rspec`.
+probe. Set `LIVE_PROBE`, `LIVE_POKERED`, `LIVE_POKEGOLD` and
+`LIVE_POKECRYSTAL` to absolute paths and run `BROWSER_SPECS=1 bundle exec rspec`.
 
 ## Protocol and hardware experiments
 

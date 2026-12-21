@@ -9,6 +9,19 @@ module CraftedAdventureLoader
     TRADE_BUTTONS = [0x20, 0x10, 0x10].freeze
     PARTY_LENGTH = 2
     MENU_START = "LinkTradePartymonMenuLoop"
+    GEN1_MENU_START = "TradeCenter_SelectMon.playerMonMenu_HandleInput"
+    GEN1_OFFER_INPUTS = [
+      ["TradeCenter_SelectMon.selectStatsMenuItem", 0x01],
+      ["TradeCenter_SelectMon.selectTradeMenuItem", 0x10],
+      ["TradeCenter_SelectMon.choseTrade", 0],
+      ["WaitForTextScrollButtonPress", 0x10]
+    ].freeze
+    GEN2_OFFER_INPUTS = [
+      ["LinkTrade_TradeStatsMenu.joy_loop", 0x01],
+      ["LinkTrade_TradeStatsMenu.d_right", 0x10],
+      ["LinkTrade_TradeStatsMenu.try_trade", 0],
+      ["LinkTrade", 0]
+    ].freeze
     WATCHES = %w[LinkTrade.canceled SaveAfterLinkTrade].freeze
 
     def initialize(probe, games, checkouts, reception: false, parties: nil)
@@ -17,8 +30,8 @@ module CraftedAdventureLoader
       @mode = LinkMode.new(handheld: @games.first, appliance: @games.last)
       @reception = reception
       @parties = parties
-      if (reception || parties) && @mode.gen1_wire?
-        raise ArgumentError, "Reception and live menu control require two native Gen II games"
+      if reception && @mode.gen1_wire?
+        raise ArgumentError, "Reception checks require two native Gen II games"
       end
 
       @files = @games.zip(checkouts).map { |game, checkout| File.join(checkout, "poke#{game}") }
@@ -134,7 +147,6 @@ module CraftedAdventureLoader
         "wPartyMonOTs" => trainer * PARTY_LENGTH,
         "wPartyMonNicknames" => roster.flat_map { |dex| nickname(dex) }
       }
-      data.merge!(live_party_data(endpoint)) if @parties
       start = setup_reception(endpoint, start, data) if @reception
       stop = @mode.conversion? ? "Gen2ToGen1LinkComms" : MENU_START
       script(endpoint, start, stop, WATCHES, "sPokemonData", data) { |button| inputs_for(button) }
@@ -147,8 +159,8 @@ module CraftedAdventureLoader
         "wPlayerID" => [trainer.fetch(:trainer_id)].pack("n").bytes,
         "wPartyCount" => [members.size, *members.map { |member| member.fetch(:species) }, 255],
         "wPartyMons" => member_bytes(members, :record),
-        "wPartyMonOTs" => member_bytes(members, :ot),
-        "wPartyMonNicknames" => member_bytes(members, :nickname)
+        (gen2?(endpoint) ? "wPartyMonOTs" : "wPartyMonOT") => member_bytes(members, :ot),
+        (gen2?(endpoint) ? "wPartyMonNicknames" : "wPartyMonNicks") => member_bytes(members, :nickname)
       }
     end
 
@@ -200,19 +212,20 @@ module CraftedAdventureLoader
         "wPartyMonOT" => trainer * PARTY_LENGTH,
         "wPartyMonNicks" => roster.flat_map { |species| nickname(species) }
       }
-      stop = @mode.conversion? ? "CableClub_DoBattleOrTradeAgain" : "TradeCenter_SelectMon.playerMonMenu_HandleInput"
+      stop = @mode.conversion? ? "CableClub_DoBattleOrTradeAgain" : GEN1_MENU_START
       script(endpoint, start, stop,
              watches_for(endpoint), "sPartyData", data) { |button| gen1_inputs(button) }
     end
 
     def script(endpoint, start, menu, checkpoints, save, data)
       symbols = @symbols.fetch(endpoint)
+      data.merge!(live_party_data(endpoint)) if @parties
       pokes = data.flat_map do |symbol, bytes|
         location = symbol.is_a?(Integer) ? symbol : address(symbols, symbol)
         bytes.map.with_index { |byte, index| "poke %x %x" % [location + index, byte] }
       end
       inputs = if @parties
-                 live_inputs(symbols)
+                 live_inputs(endpoint, symbols)
                else
                  TRADE_BUTTONS.flat_map do |confirmation|
                    key_instructions(symbols, yield(confirmation))
@@ -234,28 +247,24 @@ module CraftedAdventureLoader
       inputs.map { |symbol, mask| "key %x %x %x" % [*symbols.fetch(symbol), mask] }
     end
 
-    def live_inputs(symbols)
-      keys = [
-        ["LinkTrade_TradeStatsMenu.joy_loop", 0x01],
-        ["LinkTrade_TradeStatsMenu.d_right", 0x10],
-        ["LinkTrade_TradeStatsMenu.try_trade", 0],
-        ["LinkTrade", 0]
-      ]
+    def live_inputs(endpoint, symbols)
+      if gen2?(endpoint)
+        cursor, base, menu, inputs, confirm = ["wMenuCursorY", 1, MENU_START, GEN2_OFFER_INPUTS, "ScrollingMenuJoypad"]
+      else
+        cursor, base, menu, inputs, confirm = ["wCurrentMenuItem", 0, GEN1_MENU_START, GEN1_OFFER_INPUTS, "DisplayTwoOptionMenu"]
+      end
       [
-        "cursor %x" % address(symbols, "wMenuCursorY"),
-        "choose %x %x" % symbols.fetch(MENU_START),
-        *key_instructions(symbols, keys),
-        "confirm %x %x" % symbols.fetch("ScrollingMenuJoypad")
+        "cursor %x %d" % [address(symbols, cursor), base],
+        "choose %x %x" % symbols.fetch(menu),
+        *key_instructions(symbols, inputs),
+        "confirm %x %x" % symbols.fetch(confirm)
       ]
     end
 
     def inputs_for(confirmation)
       [
         [MENU_START, 0x10],
-        ["LinkTrade_TradeStatsMenu.joy_loop", 0x01],
-        ["LinkTrade_TradeStatsMenu.d_right", 0x10],
-        ["LinkTrade_TradeStatsMenu.try_trade", 0],
-        ["LinkTrade", 0],
+        *GEN2_OFFER_INPUTS,
         ["ScrollingMenuJoypad", confirmation],
         [confirmation == 0x20 ? "LinkTrade.canceled" : "LinkTrade.try_trade", 0]
       ]
@@ -263,11 +272,8 @@ module CraftedAdventureLoader
 
     def gen1_inputs(confirmation)
       inputs = [
-        ["TradeCenter_SelectMon.playerMonMenu_HandleInput", 0x10],
-        ["TradeCenter_SelectMon.selectStatsMenuItem", 0x01],
-        ["TradeCenter_SelectMon.selectTradeMenuItem", 0x10],
-        ["TradeCenter_SelectMon.choseTrade", 0],
-        ["WaitForTextScrollButtonPress", 0x10],
+        [GEN1_MENU_START, 0x10],
+        *GEN1_OFFER_INPUTS,
         ["DisplayTwoOptionMenu", confirmation]
       ]
       if confirmation == 0x20

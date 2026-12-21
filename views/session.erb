@@ -1,4 +1,5 @@
-<% @page_title = @trade[:room].split("_").map(&:capitalize).join(" ") %>
+<% mode = CraftedAdventureLoader::LinkMode.new(handheld: @trade[:remote_game], appliance: @trade[:game]) %>
+<% @page_title = mode.handheld_room == :time_capsule ? "Time Capsule" : "Trade Center" %>
 <% live = @trade[:live_peer] %>
 <% peer_members = live || @trade.dig(:replay_peer, :members) %>
 <% peer_game = @trade.dig(:replay_peer, :game) || @trade[:remote_game] %>

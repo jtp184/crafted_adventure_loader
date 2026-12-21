@@ -68,7 +68,7 @@ typedef struct {
     Input watches[8];
     unsigned watch_count;
     unsigned dump, dump_size;
-    unsigned cursor;
+    unsigned cursor, cursor_base;
     unsigned save_bank, save_address, save_size;
     char battery_path[512];
 } Script;
@@ -111,8 +111,9 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
         else if (script && sscanf(line, "confirm %x %x", &a, &b) == 2 && script->count < 64) {
             script->inputs[script->count++] = (Input){a, b, DECIDE_TRADE};
         }
-        else if (script && sscanf(line, "cursor %x", &a) == 1) {
+        else if (script && sscanf(line, "cursor %x %u", &a, &b) == 2) {
             script->cursor = a;
+            script->cursor_base = b;
         }
         else if (script && sscanf(line, "watch %x %x", &a, &b) == 2 && script->watch_count < 8) {
             script->watches[script->watch_count++] = (Input){a, b, 0};
@@ -289,7 +290,7 @@ static int resume_trade(Endpoint sides[2])
             Endpoint *endpoint = &sides[i];
             unsigned count = GB_read_memory(endpoint->gb, endpoint->script.dump);
             if (!endpoint->script.cursor || slots[i] >= count) return -1;
-            GB_write_memory(endpoint->gb, endpoint->script.cursor, slots[i] + 1);
+            GB_write_memory(endpoint->gb, endpoint->script.cursor, slots[i] + endpoint->script.cursor_base);
         }
     }
     else if (strcmp(line, "cancel\n") == 0) {

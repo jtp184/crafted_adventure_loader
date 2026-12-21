@@ -9,9 +9,7 @@ module CraftedAdventureLoader
       @revision = session.fetch(:revision)
       @token = SecureRandom.uuid
       @games = session.values_at(:remote_game, :game)
-      if @games.any? { |game| GAMES.fetch(game.to_sym) == "pokered" }
-        raise ArgumentError, "Live menu control requires two native Gen II games"
-      end
+      mode = LinkMode.new(handheld: @games.first, appliance: @games.last)
       unless peer_team.fetch(:game) == @games.first
         raise ArgumentError, "Peer team must use #{@games.first}"
       end
@@ -30,7 +28,7 @@ module CraftedAdventureLoader
         [trainer.merge(name: name), roster]
       end
       checkouts = @games.map { |game| roots.fetch(GAMES.fetch(game.to_sym)) }
-      @emulator = EmulatorTrade.new(probe, @games, checkouts, reception: true, parties: parties)
+      @emulator = EmulatorTrade.new(probe, @games, checkouts, reception: !mode.gen1_wire?, parties: parties)
     end
 
     def run

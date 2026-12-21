@@ -8,7 +8,7 @@
 | SQLite session journal and browser workflows | Implemented for simulation. Chromium verifies cancellation, two consecutive trades, original trainer identity, reusable teams and reconciliation. |
 | Emulator serial buffers | All 25 ordered game pairs pass isolated transfers, including mail for the nine native Gen II pairs. Native and Time Capsule captures drive portal replay offers and receipts. |
 | Stock cartridge trade menus | All 25 ordered pairs passed one cancellation, two consecutive trades and save reloads through the ROM load routines. Coverage includes Red, Blue and Time Capsule. The harness seeds parties directly. In a separate run, all nine native Gen II pairs negotiated clock roles and checked room agreement through the stock reception routines before trading. |
-| Live portal transport | The portal drives native Gen II stock menus through a live SameBoy runner. Chromium verified a cancellation, two consecutive Silver trades and save-backed receipts. Physical transport remains pending. |
+| Live portal transport | The portal drives stock menus through a live SameBoy runner for native Gen I, native Gen II and Time Capsule. Chromium verified a cancellation, two consecutive Silver trades and save-backed receipts. Red/Blue and mixed-generation cases passed the same journal workflow. Physical transport remains pending. |
 | Wi-Fi client and access point | Portal controls and rollback logic implemented. NetworkManager command behavior is covered by a test double. Live deployment is pending. |
 | Appliance service | systemd unit and production Puma configuration verified on the development host. Pi provisioning and reboot checks are pending. |
 | Pi/Pico link transport | Pending first cable connection, timing and load measurements. |
