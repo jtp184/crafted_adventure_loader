@@ -348,7 +348,8 @@ module CraftedAdventureLoader
 
       capsule = TimeCapsule.new(gen1: @catalog.call(red_game), gen2: @catalog.call(johto_game))
       gen2_party = receiving_gen1 ? peer_party : state.fetch(:party)
-      issues = capsule.party_restrictions(gen2_party.map { |member| [member.fetch(:record)].pack("H*") })
+      records = gen2_party.map { |member| [member.fetch(:record)].pack("H*") }
+      issues = capsule.party_restrictions(records, roster: gen2_party.map { |member| member[:species] })
       unless issues.empty?
         description = issues.map { |entry| "slot #{entry[:slot] + 1}: #{entry[:issues].join(', ')}" }
         raise Conflict, "Time Capsule restrictions in #{description.join(' and ')}"

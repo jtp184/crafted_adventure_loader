@@ -42,6 +42,8 @@ RSpec.describe CraftedAdventureLoader::TimeCapsule do
     invalid = @crystal.encode(fields.merge(species: 152, moves: [1, 166, 0, 0], item: 158))
     expect(@capsule.party_restrictions([valid, invalid])).to eq([{ slot: 1, issues: %i[species moves mail] }])
     expect { @capsule.to_gen1(invalid) }.to raise_error(ArgumentError)
+    expect(@capsule.party_restrictions([valid], roster: [253])).to eq([{ slot: 0, issues: [:species] }])
+    expect { @capsule.to_gen1(valid, roster_species: 253) }.to raise_error(ArgumentError, /species/)
   end
 
   it "derived hp uses dv low bits and rounded square root" do

@@ -18,24 +18,28 @@ module CraftedAdventureLoader
       @gen2_codec = RecordCodec.new(game: @gen2_game, kind: :party)
     end
 
-    def restrictions(fields)
+    def restrictions(fields, roster_species: nil)
       [].tap do |issues|
-        issues << :species unless fields.fetch(:species).between?(1, 151)
+        species = fields.fetch(:species)
+        roster_species ||= species
+        unless species.between?(1, 151) && roster_species.is_a?(Integer) && roster_species.between?(1, 151)
+          issues << :species
+        end
         issues << :moves if fields.fetch(:moves).any? { |move| move > 165 }
         issues << :mail if @mail.include?(fields.fetch(:item))
       end
     end
 
-    def party_restrictions(records)
+    def party_restrictions(records, roster: nil)
       records.each_with_index.filter_map do |record, index|
-        issues = restrictions(@gen2_codec.decode(record))
+        issues = restrictions(@gen2_codec.decode(record), roster_species: roster&.fetch(index))
         { slot: index, issues: issues } unless issues.empty?
       end
     end
 
-    def to_gen1(record)
+    def to_gen1(record, roster_species: nil)
       fields = @gen2_codec.decode(record)
-      issues = restrictions(fields)
+      issues = restrictions(fields, roster_species: roster_species)
       raise ArgumentError, "Time Capsule restrictions: #{issues.join(', ')}" unless issues.empty?
 
       species = @by_gen2.fetch(fields.fetch(:species))

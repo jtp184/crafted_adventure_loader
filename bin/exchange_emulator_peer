@@ -28,7 +28,7 @@ def wire_party(members, trainer, catalog_dir, game, wire_game)
     record, ot, nickname = entry.values_at(:record, :ot, :nickname).map { |hex| [hex].pack("H*") }
     species = entry.fetch(:species, record.getbyte(0))
     if capsule
-      record = capsule.to_gen1(record).converted
+      record = capsule.to_gen1(record, roster_species: species).converted
       species = record.getbyte(0)
     end
     loader::PartyPacket::Member.new(record: record, ot: ot, nickname: nickname, species: species)
