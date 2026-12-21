@@ -162,6 +162,27 @@ It uses the ROM serial routines
 with a supplied peer team and leaves the menus and save routines out of the
 exchange.
 
+### Control a linked emulator from the portal
+
+Start the portal and open a native Gold, Silver or Crystal session. Choose a
+saved peer team for the handheld game. Start the live runner with both IDs.
+
+```sh
+bin/live_emulator_peer SESSION_ID PEER_TEAM_ID ./local/emulator/sameboy_probe \
+  local/build/pokegold ../../pret/pokecrystal
+```
+
+Reload once the runner prints that the emulator is ready. Stage an offer from
+either party, then confirm or cancel it in the browser. The runner pauses both
+ROMs at their menu boundaries while it waits for browser input. The portal
+records the receipt after the stock games save and return to the party menu.
+It uses both saved parties for the next trade. End the session in the browser
+to stop the runner and archive the final party.
+
+The optional Chromium integration drives this path with the actual compiled
+probe. Set `LIVE_PROBE`, `LIVE_POKEGOLD` and `LIVE_POKECRYSTAL` to absolute paths
+and run `BROWSER_SPECS=1 bundle exec rspec`.
+
 ## Protocol and hardware experiments
 
 See [MILESTONES.md](MILESTONES.md) for verification results and outstanding work. The following procedures cover protocol and hardware experiments.

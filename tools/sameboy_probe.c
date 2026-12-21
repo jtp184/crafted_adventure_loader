@@ -53,7 +53,9 @@ static GB_gameboy_t *open_game(const char *rom)
 enum {
     FRAME_TICKS = 140448,
     PRESS_TICKS = 2 * FRAME_TICKS,
-    RELEASE_TICKS = 3 * FRAME_TICKS
+    RELEASE_TICKS = 3 * FRAME_TICKS,
+    CHOOSE_SLOT = 256,
+    DECIDE_TRADE
 };
 
 typedef struct {
@@ -66,6 +68,7 @@ typedef struct {
     Input watches[8];
     unsigned watch_count;
     unsigned dump, dump_size;
+    unsigned cursor;
     unsigned save_bank, save_address, save_size;
     char battery_path[512];
 } Script;
@@ -101,6 +104,15 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
         }
         else if (script && sscanf(line, "key %x %x %x", &a, &b, &c) == 3 && script->count < 64) {
             script->inputs[script->count++] = (Input){a, b, c};
+        }
+        else if (script && sscanf(line, "choose %x %x", &a, &b) == 2 && script->count < 64) {
+            script->inputs[script->count++] = (Input){a, b, CHOOSE_SLOT};
+        }
+        else if (script && sscanf(line, "confirm %x %x", &a, &b) == 2 && script->count < 64) {
+            script->inputs[script->count++] = (Input){a, b, DECIDE_TRADE};
+        }
+        else if (script && sscanf(line, "cursor %x", &a) == 1) {
+            script->cursor = a;
         }
         else if (script && sscanf(line, "watch %x %x", &a, &b) == 2 && script->watch_count < 8) {
             script->watches[script->watch_count++] = (Input){a, b, 0};
@@ -155,6 +167,7 @@ typedef struct {
     bool pending;
     unsigned player;
     unsigned key_mask;
+    unsigned awaiting;
     unsigned long long next_key_toggle;
     bool key_down;
     Script script;
@@ -170,17 +183,29 @@ static bool at_checkpoint(GB_gameboy_t *gb, uint16_t address, Input point)
     return bank == point.bank;
 }
 
+static void set_keys(Endpoint *endpoint, unsigned mask)
+{
+    endpoint->key_mask = mask;
+    endpoint->key_down = mask != 0;
+    endpoint->next_key_toggle = endpoint->ticks + PRESS_TICKS;
+    GB_set_key_mask(endpoint->gb, mask);
+}
+
 static void scripted_input(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
 {
     (void)opcode;
     Endpoint *endpoint = GB_get_user_data(gb);
     Script *script = &endpoint->script;
     if (script->next < script->count && at_checkpoint(gb, address, script->inputs[script->next])) {
-        fprintf(stderr, "input %u,%04x,%02x\n", endpoint->player, address, script->inputs[script->next].mask);
-        endpoint->key_mask = script->inputs[script->next++].mask;
-        endpoint->key_down = endpoint->key_mask != 0;
-        endpoint->next_key_toggle = endpoint->ticks + PRESS_TICKS;
-        GB_set_key_mask(gb, endpoint->key_mask);
+        unsigned mask = script->inputs[script->next++].mask;
+        if (mask >= CHOOSE_SLOT) {
+            endpoint->awaiting = mask;
+            set_keys(endpoint, 0);
+        }
+        else {
+            fprintf(stderr, "input %u,%04x,%02x\n", endpoint->player, address, mask);
+            set_keys(endpoint, mask);
+        }
     }
     for (unsigned i = 0; i < script->watch_count; i++) {
         if (at_checkpoint(gb, address, script->watches[i])) fprintf(stderr, "watch %u,%04x\n", endpoint->player, address);
@@ -208,10 +233,79 @@ static bool bit_end(GB_gameboy_t *gb)
     endpoint->out = (endpoint->out << 1) | endpoint->pending;
     endpoint->in = (endpoint->in << 1) | incoming;
     if (++endpoint->bits == 8) {
-        printf("%llu,%u,%02x,%02x\n", endpoint->ticks, endpoint->player, endpoint->out, endpoint->in);
+        if (!endpoint->script.cursor) {
+            printf("%llu,%u,%02x,%02x\n", endpoint->ticks, endpoint->player, endpoint->out, endpoint->in);
+        }
         endpoint->bits = endpoint->out = endpoint->in = 0;
     }
     return incoming;
+}
+
+static bool dump_party(Endpoint *endpoint)
+{
+    Script *script = &endpoint->script;
+    if (script->dump_size) {
+        fprintf(stderr, "party %u,", endpoint->player);
+        for (unsigned j = 0; j < script->dump_size; j++) {
+            fprintf(stderr, "%02x", GB_read_memory(endpoint->gb, script->dump + j));
+        }
+        fputc('\n', stderr);
+    }
+    if (script->save_size) {
+        size_t size;
+        uint8_t *ram = GB_get_direct_access(endpoint->gb, GB_DIRECT_ACCESS_CART_RAM, &size, NULL);
+        size_t offset = script->save_bank * 0x2000 + (script->save_address & 0x1fff);
+        if (!ram || offset + script->save_size > size) return false;
+
+        fprintf(stderr, "save %u,", endpoint->player);
+        for (unsigned j = 0; j < script->save_size; j++) fprintf(stderr, "%02x", ram[offset + j]);
+        fputc('\n', stderr);
+    }
+    return true;
+}
+
+/* Both emulators pause at a menu boundary while the browser supplies its decision. */
+static int resume_trade(Endpoint sides[2])
+{
+    unsigned gate = sides[0].awaiting;
+    if (gate != sides[1].awaiting) return -1;
+
+    if (gate == CHOOSE_SLOT) {
+        if (!dump_party(&sides[0]) || !dump_party(&sides[1])) return -1;
+        fputs("gate choose\n", stderr);
+    }
+    else {
+        fputs("gate decide\n", stderr);
+    }
+    fflush(stderr);
+
+    char line[64];
+    if (!fgets(line, sizeof(line), stdin) || strcmp(line, "quit\n") == 0) return 0;
+    unsigned mask = 0x10;
+    if (gate == CHOOSE_SLOT) {
+        unsigned slots[2];
+        if (sscanf(line, "slots %u %u", &slots[0], &slots[1]) != 2) return -1;
+        for (unsigned i = 0; i < 2; i++) {
+            Endpoint *endpoint = &sides[i];
+            unsigned count = GB_read_memory(endpoint->gb, endpoint->script.dump);
+            if (!endpoint->script.cursor || slots[i] >= count) return -1;
+            GB_write_memory(endpoint->gb, endpoint->script.cursor, slots[i] + 1);
+        }
+    }
+    else if (strcmp(line, "cancel\n") == 0) {
+        mask = 0x20;
+    }
+    else if (strcmp(line, "confirm\n") != 0) {
+        return -1;
+    }
+
+    for (unsigned i = 0; i < 2; i++) {
+        Endpoint *endpoint = &sides[i];
+        endpoint->awaiting = 0;
+        set_keys(endpoint, mask);
+        if (gate == DECIDE_TRADE) endpoint->script.next = 0;
+    }
+    return 1;
 }
 
 static int pair(char **args)
@@ -246,13 +340,24 @@ static int pair(char **args)
     puts("ticks,clock,outgoing,incoming");
     unsigned budget = (sides[0].script.count || sides[1].script.count) ? 300000000 : 8000000;
     for (unsigned i = 0; i < budget; i++) {
+        if (sides[0].awaiting && sides[1].awaiting) {
+            int resumed = resume_trade(sides);
+            if (resumed <= 0) {
+                result = resumed < 0;
+                break;
+            }
+            i = 0;
+        }
         bool a_done = finished(&sides[0]);
         bool b_done = finished(&sides[1]);
         if (a_done && b_done) {
             result = 0;
             break;
         }
-        Endpoint *active = &sides[a_done || (!b_done && sides[1].ticks < sides[0].ticks)];
+        bool a_paused = a_done || sides[0].awaiting;
+        bool b_paused = b_done || sides[1].awaiting;
+        if (a_paused && b_paused) break;
+        Endpoint *active = &sides[a_paused || (!b_paused && sides[1].ticks < sides[0].ticks)];
         if (active->key_mask && active->ticks >= active->next_key_toggle) {
             active->key_down = !active->key_down;
             active->next_key_toggle = active->ticks + (active->key_down ? PRESS_TICKS : RELEASE_TICKS);
@@ -279,24 +384,9 @@ static int pair(char **args)
                 result = 1;
                 break;
             }
-            if (script->dump_size) {
-                fprintf(stderr, "party %u,", endpoint->player);
-                for (unsigned j = 0; j < script->dump_size; j++) {
-                    fprintf(stderr, "%02x", GB_read_memory(endpoint->gb, script->dump + j));
-                }
-                fputc('\n', stderr);
-            }
-            if (script->save_size) {
-                size_t size;
-                uint8_t *ram = GB_get_direct_access(endpoint->gb, GB_DIRECT_ACCESS_CART_RAM, &size, NULL);
-                size_t offset = script->save_bank * 0x2000 + (script->save_address & 0x1fff);
-                if (!ram || offset + script->save_size > size) {
-                    result = 1;
-                    break;
-                }
-                fprintf(stderr, "save %u,", endpoint->player);
-                for (unsigned j = 0; j < script->save_size; j++) fprintf(stderr, "%02x", ram[offset + j]);
-                fputc('\n', stderr);
+            if (!dump_party(endpoint)) {
+                result = 1;
+                break;
             }
         }
     }

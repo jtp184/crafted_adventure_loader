@@ -179,6 +179,71 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     store&.close
   end
 
+  it "drives two saved ROM trades and a cancellation through the browser" do
+    probe, gold, crystal = ENV.values_at("LIVE_PROBE", "LIVE_POKEGOLD", "LIVE_POKECRYSTAL")
+    skip "Set LIVE_PROBE, LIVE_POKEGOLD and LIVE_POKECRYSTAL to run stock menu integration" unless probe && gold && crystal
+
+    loader = CraftedAdventureLoader
+    Capybara.app.set :simulation, false
+    store = loader::TradeStore.new(@database_path)
+    trainer = store.save_trainer(name: "RED", trainer_id: 101, sprite: "classic")
+    catalog = JSON.parse(File.read(File.join(@catalog_dir, "silver.json")), symbolize_names: true)
+    builder = loader::PartyBuilder.new(catalog)
+    fixture = ->(species, nickname, ot) do
+      fields = builder.defaults(species: species, level: 12, trainer_id: species)
+      builder.member(fields, ot: ot, nickname: nickname)
+    end
+    local_party = [fixture.call(4, "EMBER", "RED"), fixture.call(1, "FERN", "RED")]
+    remote_party = [fixture.call(7, "SHELL", "BLUE"), fixture.call(25, "SPARK", "BLUE")]
+    team = store.save_team(name: "Route One", game: "silver", party: local_party)
+    peer_team = store.save_team(name: "Remote", game: "silver", party: remote_party)
+    id = store.start_session(trainer_id: trainer, team_id: team, remote_game: "silver")
+    url = "/sessions/#{id}"
+    visit url
+
+    log = File.join(@workspace, "live-probe.log")
+    runner = Process.spawn({ "CRAFTED_ADVENTURE_DB" => @database_path, "CRAFTED_ADVENTURE_CATALOGS" => @catalog_dir },
+                           File.join(BrowserSupport::ROOT, "bin/live_emulator_peer"), id.to_s, peer_team.to_s,
+                           probe, gold, crystal, out: log, err: [:child, :out], pgroup: true)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+    until store.session(id)[:live_peer]
+      raise "Probe did not attach: #{File.read(log)}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+      sleep 0.1
+    end
+    visit url
+    expect(page).to have_text("Linked emulator")
+    expect(page).to have_no_field("Peer party JSON")
+    find_field("Your slot").find("option[value='1']").select_option
+    click_button "Stage offer"
+    click_button "Cancel offer"
+    expect(page).to have_button("Stage offer", wait: 60)
+    expect(store.history(id)).to be_empty
+
+    find_field("Peer slot").find("option[value='1']").select_option
+    click_button "Stage offer"
+    click_button "Confirm offer"
+    expect(page).to have_button("Stage offer", wait: 90)
+    expect(store.history(id).map { |entry| entry[:pokemon][:nickname] }).to eq([remote_party.last[:nickname]])
+
+    click_button "Stage offer"
+    click_button "Confirm offer"
+    expect(page).to have_button("Stage offer", wait: 90)
+    click_button "End session"
+    expect(page).to have_button("Save as team")
+    _, status = Process.wait2(runner)
+    runner = nil
+    expect(status).to be_success, File.read(log)
+    expect(store.session(id).fetch(:party).map { |member| member[:nickname] }).to eq(remote_party.reverse.map { |member| member[:nickname] })
+    expect(store.history(id).map { |entry| entry[:pokemon][:ot] }).to eq([remote_party.last[:ot], remote_party.first[:ot]])
+  ensure
+    if runner
+      Process.kill("TERM", -runner)
+      Process.wait(runner)
+    end
+    store&.close
+  end
+
   it "keeps a move replacement choice in the evolved working party" do
     loader = CraftedAdventureLoader
     catalog_path = File.join(@catalog_dir, "silver.json")

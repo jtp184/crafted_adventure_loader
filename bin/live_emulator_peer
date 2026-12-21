@@ -1,0 +1,26 @@
+#!/usr/bin/env ruby
+
+require "json"
+require_relative "../lib/crafted_adventure_loader"
+require_relative "../lib/crafted_adventure_loader/trade_store"
+require_relative "../lib/crafted_adventure_loader/emulator_trade"
+require_relative "../lib/crafted_adventure_loader/live_emulator_peer"
+
+abort "Usage: bin/live_emulator_peer SESSION_ID PEER_TEAM_ID PROBE POKEGOLD POKECRYSTAL" unless ARGV.size == 5
+id, team_id = ARGV.first(2).map { |value| Integer(value, 10) }
+probe, gold, crystal = ARGV.drop(2)
+loader = CraftedAdventureLoader
+database = ENV.fetch("CRAFTED_ADVENTURE_DB", File.expand_path("../local/trades.sqlite3", __dir__))
+catalogs = ENV.fetch("CRAFTED_ADVENTURE_CATALOGS", File.expand_path("../local/catalogs", __dir__))
+abort "Portal database does not exist: #{database}" unless File.file?(database)
+
+$stdout.sync = true
+store = loader::TradeStore.new(database)
+begin
+  peer_team = store.teams.find { |entry| entry.fetch(:id) == team_id } || abort("Unknown peer team")
+  catalog = ->(game) { JSON.parse(File.read(File.join(catalogs, "#{game}.json")), symbolize_names: true) }
+  loader::LiveEmulatorPeer.new(store: store, session: store.session(id), peer_team: peer_team, probe: probe,
+                              roots: { "pokegold" => gold, "pokecrystal" => crystal }, catalog: catalog).run
+ensure
+  store.close
+end

@@ -1,4 +1,6 @@
 <% @page_title = @trade[:room].split("_").map(&:capitalize).join(" ") %>
+<% live = @trade[:live_peer] %>
+<% peer_members = live || @trade.dig(:replay_peer, :members) %>
 <% peer_game = @trade.dig(:replay_peer, :game) || @trade[:remote_game] %>
 <header class="page-heading">
   <a class="back-link" href="/">← Dashboard</a>
@@ -9,7 +11,9 @@
   </div>
   <div class="trade-meta">
     <p><%= h(@trade[:trainer][:name]) %> playing <strong><%= h(@trade[:game].capitalize) %></strong> ↔ <strong><%= h(@trade[:remote_game].capitalize) %></strong></p>
-    <% if @trade[:replay_peer] %>
+    <% if live %>
+      <span class="badge">Linked emulator</span>
+    <% elsif @trade[:replay_peer] %>
       <span class="badge">Emulator capture replay</span>
     <% elsif settings.simulation %>
       <span class="badge">Simulation mode</span>
@@ -21,6 +25,7 @@
   <section class="panel highlight trade-controls">
     <h2><%= {
       "ready" => "Trade controls", "offered" => "Review offer", "confirmed" => "Complete trade",
+      "canceling" => "Canceling trade",
       "uncertain" => "Verify trade outcome", "closed" => "Save the final party"
     }.fetch(@trade[:phase]) %></h2>
     <% if @trade[:incoming] %>
@@ -66,8 +71,9 @@
     <% else %>
       <% case @trade[:phase]
          when "ready" %>
-        <% if @trade[:replay_peer] || settings.simulation %>
-          <form method="post" action="<%= base %>/<%= @trade[:replay_peer] ? "replay-offer" : "offer" %>">
+        <% if peer_members || settings.simulation %>
+          <% offer_action = live ? "live-offer" : peer_members ? "replay-offer" : "offer" %>
+          <form method="post" action="<%= base %>/<%= offer_action %>">
             <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
             <div class="field-row">
               <label>Your slot
@@ -79,14 +85,13 @@
               </label>
               <label>Peer slot
                 <select name="peer_slot">
-                  <% replay_members = @trade.dig(:replay_peer, :members) %>
-                  <% (replay_members&.size || 6).times do |slot| %>
-                    <option value="<%= slot %>"><%= slot + 1 %><%= " · #{h(record_summary(replay_members[slot], peer_game))}" if replay_members %></option>
+                  <% (peer_members&.size || 6).times do |slot| %>
+                    <option value="<%= slot %>"><%= slot + 1 %><%= " · #{h(record_summary(peer_members[slot], peer_game))}" if peer_members %></option>
                   <% end %>
                 </select>
               </label>
             </div>
-            <% unless @trade[:replay_peer] %>
+            <% unless peer_members %>
               <label>Peer party JSON <textarea name="peer_party" rows="4" required spellcheck="false"></textarea></label>
             <% end %>
             <button>Stage offer</button>
@@ -100,8 +105,10 @@
           <button formaction="<%= base %>/confirm">Confirm offer</button>
           <button class="secondary" formaction="<%= base %>/cancel">Cancel offer</button>
         </form>
+      <% when "canceling" %>
+        <p>Waiting for both emulators to return to the trade menu.</p>
       <% when "confirmed" %>
-        <% if @trade[:replay_offer] || settings.simulation %>
+        <% if !live && (@trade[:replay_offer] || settings.simulation) %>
           <form method="post" action="<%= base %>/<%= @trade[:replay_offer] ? "replay-complete" : "complete" %>">
             <input type="hidden" name="trade_number" value="<%= @trade[:trade_number] + 1 %>">
             <button><%= @trade[:replay_offer] ? "Complete replay trade" : "Simulate completion" %></button>
@@ -123,7 +130,7 @@
         </form>
       <% end %>
     <% end %>
-    <% if %w[ready offered confirmed].include?(@trade[:phase]) %>
+    <% if %w[ready offered confirmed canceling].include?(@trade[:phase]) %>
       <form class="disconnect" method="post" action="<%= base %>/disconnect">
         <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
         <button class="secondary">End session</button>
@@ -141,7 +148,7 @@
         </li>
       <% end %>
     </ol>
-    <% peer_party = @trade[:peer_party] || @trade.dig(:replay_peer, :members) %>
+    <% peer_party = @trade[:peer_party] || peer_members %>
     <% if peer_party %>
       <h3>Peer party</h3>
       <ol class="sprite-grid party-grid" role="list">
@@ -154,3 +161,6 @@
     <% end %>
   </section>
 </div>
+<% if live && %w[canceling confirmed].include?(@trade[:phase]) %>
+  <script>setTimeout(() => window.location.reload(), 1500);</script>
+<% end %>

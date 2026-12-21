@@ -106,6 +106,8 @@ module CraftedAdventureLoader
 
     def attach_replay_peer(id, revision:, peer:)
       update(id, revision, "ready") do |state|
+        raise Conflict, "A live emulator owns this session" if state[:live_token]
+
         remote = state.fetch(:remote_game)
         mode = LinkMode.new(handheld: remote, appliance: state.fetch(:game))
         game = peer.fetch(:game, remote)
@@ -118,15 +120,36 @@ module CraftedAdventureLoader
       end
     end
 
-    def propose(id, revision:, outgoing_slot:, peer_slot:, peer_party: nil)
+    def attach_live_peer(id, revision:, token:, peer:)
+      update(id, revision, "ready") do |state|
+        if state[:replay_peer] || (state[:live_token] && state[:live_token] != token)
+          raise Conflict, "Another peer owns this session"
+        end
+
+        if state.fetch(:party).any? { |member| member[:pending_moves]&.any? }
+          raise Conflict, "Resolve the pending move choices before connecting the emulator"
+        end
+
+        validate_party(state.fetch(:remote_game), peer)
+        state.merge(live_token: token, live_peer: peer)
+      end
+    end
+
+    def propose(id, revision:, outgoing_slot:, peer_slot:, peer_party: nil, live: false)
       update(id, revision, "ready") do |state|
         if state.fetch(:party).any? { |member| member[:pending_moves]&.any? }
           raise Conflict, "Resolve the pending move choices before the next offer"
         end
 
-        replay = peer_party.nil?
+        unless live == !!state[:live_token]
+          raise Conflict, "Offer does not match the attached peer"
+        end
+
+        replay = peer_party.nil? && !live
         peer_game = state.fetch(:remote_game)
-        if replay
+        if live
+          peer_party = state.fetch(:live_peer)
+        elsif replay
           snapshot = state[:replay_peer] || raise(Conflict, "No emulator capture is attached")
           peer_party = snapshot.fetch(:members)
           peer_game = snapshot.fetch(:game, peer_game)
@@ -144,7 +167,7 @@ module CraftedAdventureLoader
         end
 
         state.merge(phase: "offered", peer_party: peer_party, warnings: warnings,
-                    outgoing_slot: outgoing_slot, incoming: incoming, replay_offer: replay)
+                    outgoing_slot: outgoing_slot, peer_slot: peer_slot, incoming: incoming, replay_offer: replay)
       end
     end
 
@@ -183,14 +206,24 @@ module CraftedAdventureLoader
     end
 
     def cancel(id, revision:)
-      update(id, revision, "offered") { |state| clear_offer(state, "ready") }
+      update(id, revision, "offered") do |state|
+        state[:live_token] ? state.merge(phase: "canceling") : clear_offer(state, "ready")
+      end
+    end
+
+    def finish_live_cancellation(id, revision:, token:)
+      update(id, revision, "canceling") do |state|
+        raise Conflict, "Live emulator no longer owns this session" unless state[:live_token] == token
+
+        clear_offer(state, "ready")
+      end
     end
 
     def confirm(id, revision:)
       update(id, revision, "offered") { |state| state.merge(phase: "confirmed") }
     end
 
-    def complete(id, trade_number:, replay_only: false)
+    def complete(id, trade_number:, replay_only: false, live_report: nil)
       @db.transaction(:immediate) do
         state = session(id)
         recorded = @db.get_first_value(
@@ -203,24 +236,34 @@ module CraftedAdventureLoader
           raise Conflict, "Completion does not match the pending trade"
         end
 
+        if state[:live_token] != live_report&.fetch(:token)
+          raise Conflict, "Completion does not match the attached peer"
+        end
+
         incoming = state.fetch(:incoming)
         outgoing_slot = state.fetch(:outgoing_slot)
         party = state.fetch(:party).dup
         party.delete_at(outgoing_slot)
-        catalog = @evolution_catalog&.call(state.fetch(:game))
-        party << (catalog ? TradeEvolution.new(catalog).apply(incoming, room: state.fetch(:room)) : incoming)
+        if live_report
+          party = saved_live_party(state, live_report, party, incoming)
+        else
+          catalog = @evolution_catalog&.call(state.fetch(:game))
+          party << (catalog ? TradeEvolution.new(catalog).apply(incoming, room: state.fetch(:room)) : incoming)
+        end
         @db.execute("INSERT INTO receipts VALUES (?, ?, ?)", [id, trade_number, JSON.generate(incoming)])
         closing = state[:phase] == "uncertain"
         result = clear_offer(state.except(:replay_peer), closing ? "closed" : "ready").merge(
           party: party, trade_number: trade_number, revision: state[:revision] + 1
         )
+        result[:live_peer] = live_report.fetch(:peer) if live_report
         archive_party(id, result) if closing
         persist(id, result)
       end
     end
 
     def disconnect(id, revision:)
-      update(id, revision, "ready", "offered", "confirmed") do |state|
+      update(id, revision, "ready", "offered", "confirmed", "canceling") do |state|
+        state = state.except(:live_token, :live_peer)
         if state[:phase] == "confirmed"
           state.merge(phase: "uncertain")
         else
@@ -250,11 +293,15 @@ module CraftedAdventureLoader
       @db.transaction(:immediate) do
         sessions.each do |state|
           id = state.fetch(:id)
+          had_live_peer = state.key?(:live_token)
+          state = state.except(:live_token, :live_peer)
           case state[:phase]
           when "confirmed"
             persist(id, state.merge(phase: "uncertain", revision: state[:revision] + 1))
-          when "offered"
+          when "offered", "canceling"
             persist(id, clear_offer(state, "ready").merge(revision: state[:revision] + 1))
+          when "ready"
+            persist(id, state.merge(revision: state[:revision] + 1)) if had_live_peer
           end
         end
       end
@@ -316,8 +363,28 @@ module CraftedAdventureLoader
       [converted, result.warnings]
     end
 
+    def saved_live_party(state, report, remaining, incoming)
+      actual = report.fetch(:party)
+      validate_party(state.fetch(:game), actual)
+      validate_party(state.fetch(:remote_game), report.fetch(:peer))
+      if actual.size != remaining.size + 1
+        raise Conflict, "Emulator saved a different party size"
+      end
+
+      original = remaining + [incoming]
+      codec = RecordCodec.new(game: state.fetch(:game), kind: :party)
+      original.zip(actual).map do |expected, saved|
+        before, after = [expected, saved].map { |member| codec.decode([member.fetch(:record)].pack("H*")) }
+        unless expected.fetch(:ot).casecmp?(saved.fetch(:ot)) && before.values_at(:ot_id, :dvs) == after.values_at(:ot_id, :dvs)
+          raise Conflict, "Emulator saved a different original trainer or Pokémon"
+        end
+
+        expected.merge(saved)
+      end
+    end
+
     def clear_offer(state, phase)
-      state.reject { |key, _| %i[outgoing_slot incoming peer_party warnings replay_offer].include?(key) }.merge(phase: phase)
+      state.reject { |key, _| %i[outgoing_slot peer_slot incoming peer_party warnings replay_offer].include?(key) }.merge(phase: phase)
     end
 
     def update(id, revision, *phases)
