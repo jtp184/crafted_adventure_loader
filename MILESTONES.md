@@ -7,7 +7,7 @@
 | Party, patch, action and mail framing | Implemented and covered by RSpec. Native ROM preparation buffers match for all five games. |
 | SQLite session journal and browser workflows | Implemented for simulation. Chromium verifies cancellation, two consecutive trades, original trainer identity, reusable teams and reconciliation. |
 | Emulator serial buffers | All 25 ordered game pairs pass isolated transfers, including mail for the nine native Gen II pairs. Native and Time Capsule captures drive portal replay offers and receipts. |
-| Stock cartridge trade menus | All 25 ordered pairs passed one cancellation, two consecutive trades and save reloads through the ROM load routines. Coverage includes Red, Blue and Time Capsule. The harness seeds parties and clock roles directly. Reception remains open. |
+| Stock cartridge trade menus | All 25 ordered pairs passed one cancellation, two consecutive trades and save reloads through the ROM load routines. Coverage includes Red, Blue and Time Capsule. The harness seeds parties directly. In a separate run, all nine native Gen II pairs negotiated clock roles and checked room agreement through the stock reception routines before trading. |
 | Live portal transport | The portal exchanges working parties with ROM serial routines and supports replay completion. Browser-driven stock menu negotiation and live completion remain open. |
 | Wi-Fi client and access point | Portal controls and rollback logic implemented. NetworkManager command behavior is covered by a test double. Live deployment is pending. |
 | Appliance service | systemd unit and production Puma configuration verified on the development host. Pi provisioning and reboot checks are pending. |
@@ -45,6 +45,6 @@ explicitly simulated peer.
   that the resulting receipt preserves the decoded record and OT fields.
   Two consecutive Silver exchanges also verified that the updated portal
   party was transmitted on the second pass and both receipts persisted.
-- Physical exchanges, clock negotiation and Linux GPIO timing are unverified
+- Physical exchanges, physical clock negotiation and Linux GPIO timing are unverified
   for all 25 ordered game pairs. Start with the five Silver bench cases below.
 

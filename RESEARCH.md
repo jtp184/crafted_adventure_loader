@@ -107,7 +107,14 @@ serial traces go under `local/emulator/menus/`.
 ```sh
 bin/verify_emulator_trade ./local/emulator/sameboy_probe \
   silver local/build/pokegold gold local/build/pokegold
+bin/verify_emulator_trade --reception ./local/emulator/sameboy_probe \
+  silver local/build/pokegold crystal ../../pret/pokecrystal
 ```
+
+With `--reception`, the native Gen II probe starts with an unconnected serial
+state and staggers arrivals. It runs the ROM routines for connection,
+reception timeout checks and room agreement before entering the console
+trade. The initial save and map navigation are prepared by the harness.
 
 See [MILESTONES.md](MILESTONES.md) for coverage and outstanding checks.
 

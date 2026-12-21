@@ -14,10 +14,14 @@ module CraftedAdventureLoader
     MENU_START = "LinkTradePartymonMenuLoop"
     WATCHES = %w[LinkTrade.canceled SaveAfterLinkTrade].freeze
 
-    def initialize(probe, games, checkouts)
+    def initialize(probe, games, checkouts, reception: false)
       @probe = File.expand_path(probe)
       @games = games.map(&:to_sym)
       @mode = LinkMode.new(handheld: @games.first, appliance: @games.last)
+      @reception = reception
+      if reception && @mode.gen1_wire?
+        raise ArgumentError, "Reception checks require two native Gen II games"
+      end
 
       @files = @games.zip(checkouts).map { |game, checkout| File.join(checkout, "poke#{game}") }
       @symbols = @files.map do |basename|
@@ -52,7 +56,9 @@ module CraftedAdventureLoader
     def write_logs(trace, observations)
       destination = File.expand_path(ENV.fetch("EMULATOR_MENU_OUTPUT", "../local/emulator/menus"), __dir__)
       FileUtils.mkdir_p(destination)
-      prefix = File.join(destination, @games.join("-"))
+      tag = @games.join("-")
+      tag += "-reception" if @reception
+      prefix = File.join(destination, tag)
       File.write("#{prefix}.csv", trace)
       @log_path = "#{prefix}.log"
       File.write(@log_path, observations)
@@ -114,8 +120,33 @@ module CraftedAdventureLoader
         "wPartyMonOTs" => trainer * PARTY_LENGTH,
         "wPartyMonNicknames" => roster.flat_map { |dex| nickname(dex) }
       }
+      start = setup_reception(endpoint, start, data) if @reception
       stop = @mode.conversion? ? "Gen2ToGen1LinkComms" : MENU_START
       script(endpoint, start, stop, WATCHES, "sPokemonData", data) { |button| inputs_for(button) }
+    end
+
+    def setup_reception(endpoint, start, data)
+      symbols = @symbols.fetch(endpoint)
+      work = address(symbols, "wLinkData")
+      bank, console = start
+      call = ->(symbol) { [0xcd, *[address(symbols, symbol)].pack("v").bytes] }
+      # Stop on a false ROM script result so that a failure cannot enter the console.
+      require_success = [0xfa, *[address(symbols, "wScriptVar")].pack("v").bytes, 0xb7, 0x20, 0x02, 0x18, 0xfe]
+      program = call.call("SetBitsForLinkTradeRequest")
+      if endpoint == 1
+        # Give the first endpoint a head start while this endpoint listens.
+        program += [0x0e, 6, *call.call("DelayFrames")]
+      end
+      %w[WaitForLinkedFriend CheckLinkTimeout_Receptionist CheckBothSelectedSameRoom].each do |routine|
+        program += call.call(routine) + require_success
+      end
+      program += [0xc3, *[console].pack("v").bytes]
+      data.merge!(
+        work => program, "wLinkMode" => [0],
+        "hSerialConnectionStatus" => [255],
+        0xff01 => [2, 0x80]
+      )
+      [bank, work]
     end
 
     def setup_gen1(endpoint)
@@ -264,6 +295,7 @@ module CraftedAdventureLoader
   end
 end
 
-abort "Usage: bin/verify_emulator_trade PROBE GAME1 CHECKOUT1 GAME2 CHECKOUT2" unless ARGV.size == 5
+reception = !!ARGV.delete("--reception")
+abort "Usage: bin/verify_emulator_trade [--reception] PROBE GAME1 CHECKOUT1 GAME2 CHECKOUT2" unless ARGV.size == 5
 probe, game1, checkout1, game2, checkout2 = ARGV
-CraftedAdventureLoader::EmulatorTrade.new(probe, [game1, game2], [checkout1, checkout2]).verify
+CraftedAdventureLoader::EmulatorTrade.new(probe, [game1, game2], [checkout1, checkout2], reception: reception).verify
