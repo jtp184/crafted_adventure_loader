@@ -69,6 +69,9 @@ or checkout is missing.
 
 ![Trade Center reviewing an offer from an emulator capture replay](docs/screenshots/06-emulator-capture-replay.png)
 
+The portal can also drive a pair of linked SameBoy instances from the browser
+and record receipts when the stock games save. [Run a live emulator session](RESEARCH.md#control-a-linked-emulator-from-the-portal)
+
 ## Deploy the portal
 
 The [systemd service](deploy/crafted-adventure-loader.service) and

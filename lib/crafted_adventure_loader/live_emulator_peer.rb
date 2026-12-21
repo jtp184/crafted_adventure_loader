@@ -18,8 +18,11 @@ module CraftedAdventureLoader
       end
 
       trainers = [{ name: "PEER", trainer_id: 0 }, session.fetch(:trainer)]
-      parties = [peer_team.fetch(:party), session.fetch(:party)].each_with_index.map do |members, endpoint|
-        game_catalog = catalog.call(@games.fetch(endpoint))
+      catalogs = @games.map { |game| catalog.call(game) }
+      rosters = [peer_team.fetch(:party), session.fetch(:party)]
+      validate_capsule(mode, catalogs, rosters) if mode.conversion?
+      parties = rosters.each_with_index.map do |members, endpoint|
+        game_catalog = catalogs.fetch(endpoint)
         trainer = trainers.fetch(endpoint)
         name = NameCodec.new(game_catalog.fetch(:charmap)).encode(trainer.fetch(:name))
         roster = members.map do |member|
@@ -28,7 +31,7 @@ module CraftedAdventureLoader
         [trainer.merge(name: name), roster]
       end
       checkouts = @games.map { |game| roots.fetch(GAMES.fetch(game.to_sym)) }
-      @emulator = EmulatorTrade.new(probe, @games, checkouts, reception: !mode.gen1_wire?, parties: parties)
+      @emulator = EmulatorTrade.new(probe, @games, checkouts, reception: true, parties: parties)
     end
 
     def run
@@ -64,6 +67,19 @@ module CraftedAdventureLoader
     end
 
     private
+
+    def validate_capsule(mode, catalogs, rosters)
+      gen1 = mode.wire_game_for(mode.handheld) == mode.handheld ? 0 : 1
+      gen2 = 1 - gen1
+      capsule = TimeCapsule.new(gen1: catalogs.fetch(gen1), gen2: catalogs.fetch(gen2))
+      party = rosters.fetch(gen2)
+      records = party.map { |member| [member.fetch(:record)].pack("H*") }
+      issues = capsule.party_restrictions(records, roster: party.map { |member| member[:species] })
+      return if issues.empty?
+
+      slots = issues.map { |entry| "slot #{entry.fetch(:slot) + 1} (#{entry.fetch(:issues).join(', ')})" }
+      raise ArgumentError, "Time Capsule restrictions in #{@games.fetch(gen2).capitalize}: #{slots.join(', ')}"
+    end
 
     def publish_menu(parties, previous, decision)
       peer, local = parties

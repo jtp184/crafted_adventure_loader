@@ -111,10 +111,10 @@ bin/verify_emulator_trade --reception ./local/emulator/sameboy_probe \
   silver local/build/pokegold crystal ../../pret/pokecrystal
 ```
 
-With `--reception`, the native Gen II probe starts with an unconnected serial
-state and staggers arrivals. It runs the ROM routines for connection,
-reception timeout checks and room agreement before entering the console
-trade. The initial save and map navigation are prepared by the harness.
+With `--reception`, the probe starts with an unconnected serial state and
+staggers arrivals. It runs the ROM routines for connection and room agreement
+before entering the console trade. The harness seeds the initial save and
+steps past map navigation after the room selection.
 
 See [MILESTONES.md](MILESTONES.md) for coverage and outstanding checks.
 

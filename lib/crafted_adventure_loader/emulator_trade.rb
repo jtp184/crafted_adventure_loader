@@ -9,6 +9,7 @@ module CraftedAdventureLoader
     TRADE_BUTTONS = [0x20, 0x10, 0x10].freeze
     PARTY_LENGTH = 2
     MENU_START = "LinkTradePartymonMenuLoop"
+    GEN1_CONSOLE_OFFSET = 16
     GEN1_MENU_START = "TradeCenter_SelectMon.playerMonMenu_HandleInput"
     GEN1_OFFER_INPUTS = [
       ["TradeCenter_SelectMon.selectStatsMenuItem", 0x01],
@@ -30,9 +31,6 @@ module CraftedAdventureLoader
       @mode = LinkMode.new(handheld: @games.first, appliance: @games.last)
       @reception = reception
       @parties = parties
-      if reception && @mode.gen1_wire?
-        raise ArgumentError, "Reception checks require two native Gen II games"
-      end
 
       @files = @games.zip(checkouts).map { |game, checkout| File.join(checkout, "poke#{game}") }
       @symbols = @files.map do |basename|
@@ -175,13 +173,21 @@ module CraftedAdventureLoader
       call = ->(symbol) { [0xcd, *[address(symbols, symbol)].pack("v").bytes] }
       # Stop on a false ROM script result so that a failure cannot enter the console.
       require_success = [0xfa, *[address(symbols, "wScriptVar")].pack("v").bytes, 0xb7, 0x20, 0x02, 0x18, 0xfe]
-      program = call.call("SetBitsForLinkTradeRequest")
+      request = @mode.conversion? ? "SetBitsForTimeCapsuleRequest" : "SetBitsForLinkTradeRequest"
+      program = call.call(request)
       if endpoint == 1
         # Give the first endpoint a head start while this endpoint listens.
         program += [0x0e, 6, *call.call("DelayFrames")]
       end
-      %w[WaitForLinkedFriend CheckLinkTimeout_Receptionist CheckBothSelectedSameRoom].each do |routine|
+      %w[WaitForLinkedFriend CheckLinkTimeout_Receptionist].each do |routine|
         program += call.call(routine) + require_success
+      end
+      if @mode.conversion?
+        other_mode = [address(symbols, "wOtherPlayerLinkMode")].pack("v").bytes
+        program += [0xfa, *other_mode, 0xb7, 0x28, 0x02, 0x18, 0xfe]
+        program += call.call("EnterTimeCapsule")
+      else
+        program += call.call("CheckBothSelectedSameRoom") + require_success
       end
       program += [0xc3, *[console].pack("v").bytes]
       data.merge!(
@@ -212,9 +218,39 @@ module CraftedAdventureLoader
         "wPartyMonOT" => trainer * PARTY_LENGTH,
         "wPartyMonNicks" => roster.flat_map { |species| nickname(species) }
       }
+      start = setup_gen1_reception(endpoint, start, data) if @reception
       stop = @mode.conversion? ? "CableClub_DoBattleOrTradeAgain" : GEN1_MENU_START
       script(endpoint, start, stop,
              watches_for(endpoint), "sPartyData", data) { |button| gen1_inputs(button) }
+    end
+
+    def setup_gen1_reception(endpoint, start, data)
+      symbols = @symbols.fetch(endpoint)
+      work = address(symbols, "wSerialRandomNumberListBlock")
+      bank, console = start
+      call = ->(symbol) { [0xcd, *[address(symbols, symbol)].pack("v").bytes] }
+      program = call.call("Serial_TryEstablishingExternallyClockedConnection")
+      if endpoint == 1
+        program += [0x0e, 6, *call.call("DelayFrames")]
+      end
+      program += call.call("CableClubNPC.receivedPokedex")
+      program += [0x18, 0xfe]
+      state = [address(symbols, "wLinkState")].pack("v").bytes
+      link_action = [address(symbols, "wSerialExchangeNybbleSendData")].pack("v").bytes
+      enter_console = [
+        0xaf, 0xea, *link_action, 0x3e, 2, 0xea, *state,
+        0x0e, 80, *call.call("DelayFrames"), 0xc3, *[console].pack("v").bytes
+      ]
+      if program.length > GEN1_CONSOLE_OFFSET ||
+         work + GEN1_CONSOLE_OFFSET + enter_console.length > address(symbols, "wPartyCount")
+        raise "Reception trampoline exceeds the Gen I serial buffer"
+      end
+      data.merge!(
+        work => program, (work + GEN1_CONSOLE_OFFSET) => enter_console, "wLinkState" => [0],
+        "hSerialConnectionStatus" => [255],
+        0xff01 => [2, 0x80]
+      )
+      [bank, work]
     end
 
     def script(endpoint, start, menu, checkpoints, save, data)
@@ -231,6 +267,15 @@ module CraftedAdventureLoader
                    key_instructions(symbols, yield(confirmation))
                  end
                end
+      if @reception && !gen2?(endpoint)
+        # The room selection has been exchanged. Start at the console after the synthetic map transition.
+        reception_keys = [
+          "key %x %x 10" % symbols.fetch("CableClubNPC.establishedConnection"),
+          "jump %x %x %x" % [*symbols.fetch("LinkMenu.updateCursorPosition"),
+                             address(symbols, "wSerialRandomNumberListBlock") + GEN1_CONSOLE_OFFSET]
+        ]
+        inputs = [*reception_keys, "repeat #{reception_keys.size}", *inputs]
+      end
       watches = checkpoints.map { |symbol| "watch %x %x" % symbols.fetch(symbol) }
       output = [
         "result %x %x" % [address(symbols, "wPartyCount"), memory_length(endpoint)],
@@ -326,7 +371,8 @@ module CraftedAdventureLoader
       lines = output.lines.map(&:strip)
       symbols = @symbols.fetch(endpoint)
       canceled, saved = watches_for(endpoint).map { |symbol| "watch %d,%04x" % [player, address(symbols, symbol)] }
-      raise "Wrong cancel/save counts for side #{player}" unless lines.count(canceled) == 1 && lines.count(saved) == 2
+      saves = @reception && !gen2?(endpoint) ? 3 : 2
+      raise "Wrong cancel/save counts for side #{player}" unless lines.count(canceled) == 1 && lines.count(saved) == saves
 
       memory = extract(lines, "party #{player},")
       battery = extract(lines, "save #{player},")

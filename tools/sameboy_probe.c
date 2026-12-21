@@ -55,7 +55,8 @@ enum {
     PRESS_TICKS = 2 * FRAME_TICKS,
     RELEASE_TICKS = 3 * FRAME_TICKS,
     CHOOSE_SLOT = 256,
-    DECIDE_TRADE
+    DECIDE_TRADE,
+    JUMP = 0x10000
 };
 
 typedef struct {
@@ -64,11 +65,11 @@ typedef struct {
 
 typedef struct {
     Input inputs[64];
-    unsigned count, next;
+    unsigned count, next, repeat;
     Input watches[8];
     unsigned watch_count;
     unsigned dump, dump_size;
-    unsigned cursor, cursor_base;
+    unsigned cursor, cursor_base, stack;
     unsigned save_bank, save_address, save_size;
     char battery_path[512];
 } Script;
@@ -111,9 +112,15 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
         else if (script && sscanf(line, "confirm %x %x", &a, &b) == 2 && script->count < 64) {
             script->inputs[script->count++] = (Input){a, b, DECIDE_TRADE};
         }
+        else if (script && sscanf(line, "repeat %u", &a) == 1 && a < 64) {
+            script->repeat = a;
+        }
         else if (script && sscanf(line, "cursor %x %u", &a, &b) == 2) {
             script->cursor = a;
             script->cursor_base = b;
+        }
+        else if (script && sscanf(line, "jump %x %x %x", &a, &b, &c) == 3 && script->count < 64) {
+            script->inputs[script->count++] = (Input){a, b, JUMP + c};
         }
         else if (script && sscanf(line, "watch %x %x", &a, &b) == 2 && script->watch_count < 8) {
             script->watches[script->watch_count++] = (Input){a, b, 0};
@@ -144,6 +151,7 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
             GB_write_memory(gb, 0xc005, 0xc3); /* jp entry */
             GB_write_memory(gb, 0xc006, b & 0xff);
             GB_write_memory(gb, 0xc007, b >> 8);
+            if (script) script->stack = stack;
             *stop = (Input){c < 0x4000 || c >= 0x8000 ? 0 : a, c, 0};
         }
         else if (sscanf(line, "run %x %x %x", &a, &b, &c) == 3) {
@@ -169,6 +177,7 @@ typedef struct {
     unsigned player;
     unsigned key_mask;
     unsigned awaiting;
+    unsigned jump_bank, jump_entry;
     unsigned long long next_key_toggle;
     bool key_down;
     Script script;
@@ -198,8 +207,14 @@ static void scripted_input(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
     Endpoint *endpoint = GB_get_user_data(gb);
     Script *script = &endpoint->script;
     if (script->next < script->count && at_checkpoint(gb, address, script->inputs[script->next])) {
-        unsigned mask = script->inputs[script->next++].mask;
-        if (mask >= CHOOSE_SLOT) {
+        Input input = script->inputs[script->next++];
+        unsigned mask = input.mask;
+        if (mask >= JUMP) {
+            endpoint->jump_bank = input.bank;
+            endpoint->jump_entry = mask - JUMP;
+            set_keys(endpoint, 0);
+        }
+        else if (mask >= CHOOSE_SLOT) {
             endpoint->awaiting = mask;
             set_keys(endpoint, 0);
         }
@@ -304,7 +319,7 @@ static int resume_trade(Endpoint sides[2])
         Endpoint *endpoint = &sides[i];
         endpoint->awaiting = 0;
         set_keys(endpoint, cancel && i == 1 ? 0x20 : 0x10);
-        if (gate == DECIDE_TRADE) endpoint->script.next = 0;
+        if (gate == DECIDE_TRADE) endpoint->script.next = endpoint->script.repeat;
     }
     return 1;
 }
@@ -365,6 +380,10 @@ static int pair(char **args)
             GB_set_key_mask(active->gb, active->key_down ? active->key_mask : 0);
         }
         active->ticks += GB_run(active->gb);
+        if (active->jump_entry) {
+            set_entry(active->gb, active->jump_bank, active->jump_entry, active->script.stack);
+            active->jump_entry = 0;
+        }
     }
     if (result) {
         fprintf(stderr, "Pair did not reach both exchange checkpoints (PCs %04x %04x)\n",
