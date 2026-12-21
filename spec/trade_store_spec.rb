@@ -54,6 +54,33 @@ RSpec.describe CraftedAdventureLoader::TradeStore do
     expect(@store.collection.map { |entry| entry[:pokemon] }).to eq(result[:party])
   end
 
+  it "keeps the roster species in the destination game's numbering after Time Capsule trades" do
+    gen1 = { game: :red, pokemon: [{ id: 153, dex_number: 1 }] }
+    gen2 = {
+      game: :silver, pokemon: [{
+        id: 1, dex_number: 1, gen1_id: 153, types: [22, 3], gen1_special: 65,
+        base_stats: { special_attack: 65, special_defense: 65 }
+      }],
+      mail_items: [], catch_rate_items: {}
+    }
+    @store.close
+    catalogs = { "red" => gen1, "silver" => gen2 }
+    @store = CraftedAdventureLoader::TradeStore.new(@path, catalog: catalogs.method(:fetch))
+    red_member = member(153).merge(record: "99" + "00" * 43, species: 153)
+    silver_member = member(1).merge(species: 1)
+    red_team = @store.save_team(name: "Kanto", game: "red", party: [red_member])
+
+    [[red_team, "silver", silver_member, 153], [@team, "red", red_member, 1]].each do |team, remote, peer, species|
+      id = @store.start_session(trainer_id: @trainer, team_id: team, remote_game: remote)
+      result = @store.propose(id, revision: 0, outgoing_slot: 0, peer_slot: 0, peer_party: [peer])
+      expect(result.fetch(:incoming)).to include(species: species, original_record: peer.fetch(:record))
+      @store.confirm(id, revision: 1)
+      completed = @store.complete(id, trade_number: 1)
+      expect(completed.fetch(:party).last.fetch(:species)).to eq(species)
+      expect(@store.history(id).first.fetch(:pokemon).fetch(:species)).to eq(species)
+    end
+  end
+
   def restart
     @store.close
     @store = CraftedAdventureLoader::TradeStore.new(@path)

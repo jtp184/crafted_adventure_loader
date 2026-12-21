@@ -297,6 +297,7 @@ module CraftedAdventureLoader
       result = receiving_gen1 ? capsule.to_gen1(raw) : capsule.to_gen2(raw)
       converted = incoming.merge(record: result.converted.unpack1("H*"), original_record: original,
                                  original_game: state.fetch(:remote_game))
+      converted[:species] = result.converted.getbyte(0) if converted.key?(:species)
       [converted, result.warnings]
     end
 
