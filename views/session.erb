@@ -1,6 +1,8 @@
 <% mode = CraftedAdventureLoader::LinkMode.new(handheld: @trade[:remote_game], appliance: @trade[:game]) %>
 <% @page_title = mode.handheld_room == :time_capsule ? "Time Capsule" : "Trade Center" %>
 <% live = @trade[:live_peer] %>
+<% live_move = @trade[:live_move] %>
+<% waiting_for_move = live_move && !live_move.key?(:replacement) %>
 <% peer_members = live || @trade.dig(:replay_peer, :members) %>
 <% peer_game = @trade.dig(:replay_peer, :game) || @trade[:remote_game] %>
 <header class="page-heading">
@@ -109,7 +111,25 @@
       <% when "canceling" %>
         <p>Waiting for both emulators to return to the trade menu.</p>
       <% when "confirmed" %>
-        <% if !live && (@trade[:replay_offer] || settings.simulation) %>
+        <% if waiting_for_move %>
+          <% handheld = live_move.fetch(:endpoint) == 1 %>
+          <% move_data = catalog(handheld ? peer_game : @trade[:game])&.fetch(:moves, [])&.to_h { |entry| [entry[:id], entry[:name]] } || {} %>
+          <% move = live_move.fetch(:move) %>
+          <p><%= handheld ? "The handheld’s Pokémon" : "Your Pokémon" %> can learn <strong><%= h(move_data.fetch(move, "Move #{move}")) %></strong>.</p>
+          <form method="post" action="<%= base %>/live-move">
+            <input type="hidden" name="revision" value="<%= @trade[:revision] %>">
+            <label>Move to replace
+              <select name="replacement">
+                <option value="skip">Skip this move</option>
+                <% live_move.fetch(:allowed_slots).each do |slot| %>
+                  <% move_id = live_move.fetch(:moves).fetch(slot) %>
+                  <option value="<%= slot %>"><%= h(move_data.fetch(move_id, "Move #{move_id}")) %></option>
+                <% end %>
+              </select>
+            </label>
+            <button>Save move choice</button>
+          </form>
+        <% elsif !live && (@trade[:replay_offer] || settings.simulation) %>
           <form method="post" action="<%= base %>/<%= @trade[:replay_offer] ? "replay-complete" : "complete" %>">
             <input type="hidden" name="trade_number" value="<%= @trade[:trade_number] + 1 %>">
             <button><%= @trade[:replay_offer] ? "Complete replay trade" : "Simulate completion" %></button>
@@ -162,6 +182,6 @@
     <% end %>
   </section>
 </div>
-<% if live && %w[canceling confirmed].include?(@trade[:phase]) %>
+<% if live && !waiting_for_move && %w[canceling confirmed].include?(@trade[:phase]) %>
   <script>setTimeout(() => window.location.reload(), 1500);</script>
 <% end %>

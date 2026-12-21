@@ -47,16 +47,22 @@ module CraftedAdventureLoader
             parties = read_saved_parties(snapshots)
             snapshots.clear
             unless publish_menu(parties, previous, decision)
-              commands.puts("quit")
+              commands.puts("leave")
               next
             end
 
             previous = parties
             offer = wait_for_phase("offered", "confirmed", "canceling")
-            commands.puts(offer ? "slots #{offer.fetch(:peer_slot)} #{offer.fetch(:outgoing_slot)}" : "quit")
+            commands.puts(offer ? "slots #{offer.fetch(:peer_slot)} #{offer.fetch(:outgoing_slot)}" : "leave")
           when "gate decide\n"
             decision = wait_for_phase("confirmed", "canceling")
             commands.puts(decision ? (decision.fetch(:phase) == "confirmed" ? "confirm" : "cancel") : "quit")
+          when /\Agate move ([12]) (\d+) ([\da-f]+) (\d+) (\d+) (\d+) (\d+)\n\z/
+            endpoint, move, mask, *moves = Regexp.last_match.captures
+            current = moves.map { |value| Integer(value, 10) }
+            allowed = current.each_index.select { |slot| Integer(mask, 16)[slot] == 1 }
+            command = ask_for_move(Integer(endpoint, 10), Integer(move, 10), current, allowed)
+            commands.puts(command)
           when /\A(?:Pair did not|endpoint \d|Cannot |Invalid )/
             warn line
           end
@@ -101,6 +107,26 @@ module CraftedAdventureLoader
         @store.finish_live_cancellation(@id, revision: decision.fetch(:revision), token: @token)
       end
       true
+    end
+
+    def ask_for_move(endpoint, move, current, allowed)
+      state = @store.session(@id)
+      return "quit" unless owned?(state)
+
+      @store.request_live_move(@id, revision: state.fetch(:revision), token: @token,
+                               endpoint: endpoint, move: move, moves: current, allowed_slots: allowed)
+      loop do
+        state = @store.session(@id)
+        return "quit" unless owned?(state)
+
+        choice = state.fetch(:live_move)
+        if choice.key?(:replacement)
+          @store.finish_live_move(@id, revision: state.fetch(:revision), token: @token)
+          slot = choice.fetch(:replacement)
+          return slot ? "move #{slot}" : "skip"
+        end
+        sleep 0.1
+      end
     end
 
     def read_saved_parties(snapshots)

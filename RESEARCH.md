@@ -176,8 +176,10 @@ Reload once the runner prints that the emulator is ready. Stage an offer from
 either party, then confirm or cancel it in the browser. The runner pauses both
 ROMs at their menu boundaries while it waits for browser input. The portal
 records the receipt after the stock games save and return to the party menu.
-It uses both saved parties for the next trade. End the session in the browser
-to stop the runner and archive the final party.
+It uses both saved parties for the next trade. When an evolution needs a move
+slot, choose a replacement or skip the move in the browser. HM moves are
+protected by the game. End the session from the party menu to exchange the
+room-exit action, stop the runner and archive the final party.
 
 The optional Chromium integration drives this path with the actual compiled
 probe. Set `LIVE_PROBE`, `LIVE_POKERED`, `LIVE_POKEGOLD` and

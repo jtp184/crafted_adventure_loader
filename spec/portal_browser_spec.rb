@@ -189,12 +189,16 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     trainer = store.save_trainer(name: "RED", trainer_id: 101, sprite: "classic")
     catalog = JSON.parse(File.read(File.join(@catalog_dir, "silver.json")), symbolize_names: true)
     builder = loader::PartyBuilder.new(catalog)
-    fixture = ->(species, nickname, ot) do
-      fields = builder.defaults(species: species, level: 12, trainer_id: species)
+    fixture = ->(species, nickname, ot, level: 12, moves: nil) do
+      fields = builder.defaults(species: species, level: level, trainer_id: species)
+      fields[:moves] = moves if moves
       builder.member(fields, ot: ot, nickname: nickname)
     end
     local_party = [fixture.call(4, "EMBER", "RED"), fixture.call(1, "FERN", "RED")]
-    remote_party = [fixture.call(7, "SHELL", "BLUE"), fixture.call(25, "SPARK", "BLUE")]
+    remote_party = [
+      fixture.call(7, "SHELL", "BLUE"),
+      fixture.call(64, "MIND", "BLUE", level: 21, moves: [15, 45, 39, 98])
+    ]
     team = store.save_team(name: "Route One", game: "silver", party: local_party)
     peer_team = store.save_team(name: "Remote", game: "silver", party: remote_party)
     id = store.start_session(trainer_id: trainer, team_id: team, remote_game: "silver")
@@ -223,6 +227,11 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     find_field("Peer slot").find("option[value='1']").select_option
     click_button "Stage offer"
     click_button "Confirm offer"
+    expect(page).to have_button("Save move choice", wait: 90)
+    expect(page).to have_text("PSYBEAM")
+    expect(find_field("Move to replace")).to have_no_css("option[value='0']")
+    find_field("Move to replace").find("option[value='1']").select_option
+    click_button "Save move choice"
     expect(page).to have_button("Stage offer", wait: 90)
     expect(store.history(id).map { |entry| entry[:pokemon][:nickname] }).to eq([remote_party.last[:nickname]])
 
@@ -234,7 +243,10 @@ RSpec.describe "Trading portal", type: :feature, browser: true do
     _, status = Process.wait2(runner)
     runner = nil
     expect(status).to be_success, File.read(log)
-    expect(store.session(id).fetch(:party).map { |member| member[:nickname] }).to eq(remote_party.reverse.map { |member| member[:nickname] })
+    final_party = store.session(id).fetch(:party)
+    expect(final_party.map { |member| member[:nickname] }).to eq(remote_party.reverse.map { |member| member[:nickname] })
+    evolved = loader::RecordCodec.new(game: :silver, kind: :party).decode([final_party.first.fetch(:record)].pack("H*"))
+    expect(evolved.values_at(:species, :moves)).to eq([65, [15, 60, 39, 98]])
     expect(store.history(id).map { |entry| entry[:pokemon][:ot] }).to eq([remote_party.last[:ot], remote_party.first[:ot]])
   ensure
     if runner

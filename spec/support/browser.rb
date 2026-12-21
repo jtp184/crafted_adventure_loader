@@ -32,7 +32,8 @@ module BrowserSupport
   end
 
   def write_catalog(game)
-    species = { 1 => "BULBASAUR", 4 => "CHARMANDER", 7 => "SQUIRTLE", 25 => "PIKACHU", 39 => "JIGGLYPUFF" }
+    species = { 1 => "BULBASAUR", 4 => "CHARMANDER", 7 => "SQUIRTLE", 25 => "PIKACHU", 39 => "JIGGLYPUFF",
+                64 => "KADABRA", 65 => "ALAKAZAM" }
     @charmap = ("A".."Z").map.with_index { |token, index| { token: token, byte: 0x80 + index } }
     pokemon = species.map do |id, name|
       { id: id, symbol: name, evolution_table: "NoEvolution",
@@ -42,6 +43,7 @@ module BrowserSupport
     catalog = {
       game: game, charmap: @charmap, pokemon: pokemon, item_ids: {},
       species: species.map { |id, name| { id: id, name: name } },
+      moves: [{ id: 60, symbol: "PSYBEAM", name: "PSYBEAM", pp: 20 }],
       evolutions_and_moves: { NoEvolution: { evolutions: [] } }
     }
     File.write(File.join(@catalog_dir, "#{game}.json"), JSON.generate(catalog))

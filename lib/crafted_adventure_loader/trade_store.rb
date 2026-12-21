@@ -219,6 +219,40 @@ module CraftedAdventureLoader
       end
     end
 
+    def request_live_move(id, revision:, token:, move:, moves:, allowed_slots:, endpoint:)
+      update(id, revision, "confirmed") do |state|
+        unless state[:live_token] == token && !state[:live_move]
+          raise Conflict, "Live move choice does not match the attached emulator"
+        end
+
+        state.merge(live_move: { move: move, moves: moves, allowed_slots: allowed_slots, endpoint: endpoint })
+      end
+    end
+
+    def choose_live_move(id, revision:, replacement:)
+      update(id, revision, "confirmed") do |state|
+        prompt = state[:live_move]
+        if !prompt || prompt.key?(:replacement)
+          raise Conflict, "There is no waiting live move choice"
+        end
+        if replacement && !prompt.fetch(:allowed_slots).include?(replacement)
+          raise ArgumentError, "That move cannot be replaced"
+        end
+
+        state.merge(live_move: prompt.merge(replacement: replacement))
+      end
+    end
+
+    def finish_live_move(id, revision:, token:)
+      update(id, revision, "confirmed") do |state|
+        unless state[:live_token] == token && state[:live_move]&.key?(:replacement)
+          raise Conflict, "Live move choice does not match the attached emulator"
+        end
+
+        state.except(:live_move)
+      end
+    end
+
     def confirm(id, revision:)
       update(id, revision, "offered") { |state| state.merge(phase: "confirmed") }
     end
@@ -263,7 +297,7 @@ module CraftedAdventureLoader
 
     def disconnect(id, revision:)
       update(id, revision, "ready", "offered", "confirmed", "canceling") do |state|
-        state = state.except(:live_token, :live_peer)
+        state = state.except(:live_token, :live_peer, :live_move)
         if state[:phase] == "confirmed"
           state.merge(phase: "uncertain")
         else
@@ -294,7 +328,7 @@ module CraftedAdventureLoader
         sessions.each do |state|
           id = state.fetch(:id)
           had_live_peer = state.key?(:live_token)
-          state = state.except(:live_token, :live_peer)
+          state = state.except(:live_token, :live_peer, :live_move)
           case state[:phase]
           when "confirmed"
             persist(id, state.merge(phase: "uncertain", revision: state[:revision] + 1))

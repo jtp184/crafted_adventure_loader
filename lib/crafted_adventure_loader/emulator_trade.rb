@@ -295,14 +295,20 @@ module CraftedAdventureLoader
     def live_inputs(endpoint, symbols)
       if gen2?(endpoint)
         cursor, base, menu, inputs, confirm = ["wMenuCursorY", 1, MENU_START, GEN2_OFFER_INPUTS, "ScrollingMenuJoypad"]
+        exit_menu, exit_stop = %w[LinkTradeOTPartymonMenuCheckCancel.loop1 ExitLinkCommunications]
+        forget, move, hm_table = %w[ForgetMove wPutativeTMHMMove IsHMMove.HMMoves]
       else
         cursor, base, menu, inputs, confirm = ["wCurrentMenuItem", 0, GEN1_MENU_START, GEN1_OFFER_INPUTS, "DisplayTwoOptionMenu"]
+        exit_menu, exit_stop = %w[TradeCenter_SelectMon.cancelMenuItem_Loop ReturnToCableClubRoom]
+        forget, move, hm_table = %w[TryingToLearn wMoveNum HMMoves]
       end
       [
         "cursor %x %d" % [address(symbols, cursor), base],
         "choose %x %x" % symbols.fetch(menu),
         *key_instructions(symbols, inputs),
-        "confirm %x %x" % symbols.fetch(confirm)
+        "confirm %x %x" % symbols.fetch(confirm),
+        "leave %x %x %x" % [*symbols.fetch(exit_menu), address(symbols, exit_stop)],
+        "move %x %x %x %x" % [*symbols.fetch(forget), address(symbols, move), address(symbols, hm_table)]
       ]
     end
 

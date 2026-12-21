@@ -245,6 +245,10 @@ module CraftedAdventureLoader
                          peer_slot: Integer(params.fetch("peer_slot"), 10))
       when "replay-complete"
         database.complete(session_id, trade_number: Integer(params.fetch("trade_number"), 10), replay_only: true)
+      when "live-move"
+        choice = params.fetch("replacement")
+        database.choose_live_move(session_id, revision: revision,
+                                  replacement: choice == "skip" ? nil : Integer(choice, 10))
       when "move"
         slot = Integer(params.fetch("party_slot"), 10)
         choice = params.fetch("replacement")

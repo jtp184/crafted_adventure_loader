@@ -70,6 +70,8 @@ typedef struct {
     unsigned watch_count;
     unsigned dump, dump_size;
     unsigned cursor, cursor_base, stack;
+    Input exit_menu, exit_stop, forget_move;
+    unsigned new_move, hm_moves;
     unsigned save_bank, save_address, save_size;
     char battery_path[512];
 } Script;
@@ -80,7 +82,7 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
     int result = 0;
     unsigned stack = 0xdffe;
     while (fgets(line, sizeof(line), input)) {
-        unsigned a, b, c;
+        unsigned a, b, c, d;
         if (sscanf(line, "poke %x %x", &a, &b) == 2) {
             GB_write_memory(gb, a, b);
         }
@@ -118,6 +120,15 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
         else if (script && sscanf(line, "cursor %x %u", &a, &b) == 2) {
             script->cursor = a;
             script->cursor_base = b;
+        }
+        else if (script && sscanf(line, "move %x %x %x %x", &a, &b, &c, &d) == 4) {
+            script->forget_move = (Input){a, b, 0};
+            script->new_move = c;
+            script->hm_moves = d;
+        }
+        else if (script && sscanf(line, "leave %x %x %x", &a, &b, &c) == 3) {
+            script->exit_menu = (Input){a, b, 0};
+            script->exit_stop = (Input){a, c, 0};
         }
         else if (script && sscanf(line, "jump %x %x %x", &a, &b, &c) == 3 && script->count < 64) {
             script->inputs[script->count++] = (Input){a, b, JUMP + c};
@@ -180,6 +191,8 @@ typedef struct {
     unsigned jump_bank, jump_entry;
     unsigned long long next_key_toggle;
     bool key_down;
+    bool leaving, choosing_move;
+    GB_registers_t move_registers;
     Script script;
 } Endpoint;
 
@@ -206,6 +219,13 @@ static void scripted_input(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
     (void)opcode;
     Endpoint *endpoint = GB_get_user_data(gb);
     Script *script = &endpoint->script;
+    if (endpoint->leaving) return;
+    if (script->forget_move.address && at_checkpoint(gb, address, script->forget_move)) {
+        endpoint->move_registers = *GB_get_registers(gb);
+        endpoint->choosing_move = true;
+        set_keys(endpoint, 0);
+        return;
+    }
     if (script->next < script->count && at_checkpoint(gb, address, script->inputs[script->next])) {
         Input input = script->inputs[script->next++];
         unsigned mask = input.mask;
@@ -230,8 +250,11 @@ static void scripted_input(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
 
 static bool finished(Endpoint *endpoint)
 {
+    uint16_t pc = GB_get_registers(endpoint->gb)->pc;
+    if (endpoint->leaving) return at_checkpoint(endpoint->gb, pc, endpoint->script.exit_stop);
+
     return endpoint->script.next == endpoint->script.count &&
-           at_checkpoint(endpoint->gb, GB_get_registers(endpoint->gb)->pc, endpoint->stop);
+           at_checkpoint(endpoint->gb, pc, endpoint->stop);
 }
 
 
@@ -298,7 +321,11 @@ static int resume_trade(Endpoint sides[2])
     char line[64];
     if (!fgets(line, sizeof(line), stdin) || strcmp(line, "quit\n") == 0) return 0;
     bool cancel = false;
-    if (gate == CHOOSE_SLOT) {
+    bool leave = gate == CHOOSE_SLOT && strcmp(line, "leave\n") == 0;
+    if (leave) {
+        if (!sides[0].script.exit_stop.address || !sides[1].script.exit_stop.address) return -1;
+    }
+    else if (gate == CHOOSE_SLOT) {
         unsigned slots[2];
         if (sscanf(line, "slots %u %u", &slots[0], &slots[1]) != 2) return -1;
         for (unsigned i = 0; i < 2; i++) {
@@ -318,9 +345,61 @@ static int resume_trade(Endpoint sides[2])
     for (unsigned i = 0; i < 2; i++) {
         Endpoint *endpoint = &sides[i];
         endpoint->awaiting = 0;
+        endpoint->leaving = leave;
+        if (leave) {
+            GB_get_registers(endpoint->gb)->pc = endpoint->script.exit_menu.address;
+        }
         set_keys(endpoint, cancel && i == 1 ? 0x20 : 0x10);
         if (gate == DECIDE_TRADE) endpoint->script.next = endpoint->script.repeat;
     }
+    return 1;
+}
+
+static bool is_hm(Endpoint *endpoint, unsigned move)
+{
+    unsigned table = endpoint->script.hm_moves;
+    for (unsigned i = 0; i < 8; i++) {
+        unsigned hm = GB_read_memory(endpoint->gb, table + i);
+        if (hm == 0xff) break;
+        if (hm == move) return true;
+    }
+    return false;
+}
+
+static int resume_move(Endpoint *endpoint)
+{
+    GB_gameboy_t *gb = endpoint->gb;
+    GB_registers_t *registers = GB_get_registers(gb);
+    *registers = endpoint->move_registers;
+    unsigned moves = registers->hl - 4;
+    unsigned known[4], allowed = 0;
+    for (unsigned i = 0; i < 4; i++) {
+        known[i] = GB_read_memory(gb, moves + i);
+        if (!is_hm(endpoint, known[i])) allowed |= 1 << i;
+    }
+    fprintf(stderr, "gate move %u %u %x %u %u %u %u\n", endpoint->player,
+            GB_read_memory(gb, endpoint->script.new_move), allowed, known[0], known[1], known[2], known[3]);
+    fflush(stderr);
+
+    char line[64];
+    if (!fgets(line, sizeof(line), stdin) || strcmp(line, "quit\n") == 0) return 0;
+
+    // Return the browser selection through the ROM menu's normal ABI.
+    // The stock caller applies the move and PP or asks to abandon learning.
+    if (strcmp(line, "skip\n") == 0) {
+        registers->af |= 0x10;
+    }
+    else {
+        unsigned slot;
+        if (sscanf(line, "move %u", &slot) != 1 || slot >= 4 || !(allowed & (1 << slot))) return -1;
+
+        registers->hl = moves + slot;
+        registers->af = (known[slot] << 8) | 0x20;
+    }
+    registers->pc = GB_read_memory(gb, registers->sp) | (GB_read_memory(gb, registers->sp + 1) << 8);
+    registers->sp += 2;
+    endpoint->choosing_move = false;
+    set_keys(endpoint, 0x10);
     return 1;
 }
 
@@ -380,6 +459,14 @@ static int pair(char **args)
             GB_set_key_mask(active->gb, active->key_down ? active->key_mask : 0);
         }
         active->ticks += GB_run(active->gb);
+        if (active->choosing_move) {
+            int resumed = resume_move(active);
+            if (resumed <= 0) {
+                result = resumed < 0;
+                break;
+            }
+            i = 0;
+        }
         if (active->jump_entry) {
             set_entry(active->gb, active->jump_bank, active->jump_entry, active->script.stack);
             active->jump_entry = 0;
