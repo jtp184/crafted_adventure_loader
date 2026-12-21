@@ -6,7 +6,7 @@
 | Derived stats, shiny presets and Time Capsule | Implemented. SameBoy routine checks pass in both conversion directions for Gold, Silver and Crystal. |
 | Party, patch, action and mail framing | Implemented and covered by RSpec. Native ROM preparation buffers match for all five games. |
 | SQLite session journal and browser workflows | Implemented for simulation. Chromium verifies cancellation, two consecutive trades, original trainer identity, reusable teams and reconciliation. |
-| Emulator serial buffers | All 25 ordered game pairs pass isolated transfers. Native captures drive portal replay offers and receipts. |
+| Emulator serial buffers | All 25 ordered game pairs pass isolated transfers, including mail for the nine native Gen II pairs. Native captures drive portal replay offers and receipts. |
 | Stock cartridge trade menus | All nine ordered Gold, Silver and Crystal pairs passed one cancellation and two consecutive trades. The harness checks both games’ parties, OT IDs, OT names and nicknames against SRAM and reopens the saves through the ROM load routine. It seeds parties and clock roles directly. Red, Blue, Time Capsule and reception remain open. |
 | Live portal transport | The portal exchanges working parties with ROM serial routines and supports replay completion. Browser-driven stock menu negotiation and live completion remain open. |
 | Wi-Fi client and access point | Portal controls and rollback logic implemented. NetworkManager command behavior is covered by a test double. Live deployment is pending. |

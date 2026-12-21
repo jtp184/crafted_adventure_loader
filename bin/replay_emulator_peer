@@ -18,7 +18,7 @@ begin
   replay = loader::FrameReplay.new(mode)
   peer = replay.peer(
     random: "#{prefix}-random.csv", party: "#{prefix}-party.csv", patches: "#{prefix}-patches.csv",
-    direction: direction
+    mail: File.file?("#{prefix}-mail.csv") ? "#{prefix}-mail.csv" : nil, direction: direction
   )
   store.attach_replay_peer(id, revision: session.fetch(:revision), peer: peer)
   puts "Attached #{peer.fetch(:members).size} captured Pokémon to session #{id}"

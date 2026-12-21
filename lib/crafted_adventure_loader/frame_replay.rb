@@ -9,35 +9,41 @@ module CraftedAdventureLoader
       @exchange = LinkExchange.new(mode)
     end
 
-    def peer(random:, party:, patches:, direction: "outgoing")
+    def peer(random:, party:, patches:, mail: nil, direction: "outgoing")
       unless %w[outgoing incoming].include?(direction)
         raise ArgumentError, "Expected outgoing or incoming trace direction"
       end
 
+      raise ArgumentError, "Gen I captures do not carry mail" if mail && @mode.gen1_wire?
+
       wire = LinkExchange::Frame.new(
         random: read(random, direction), party: read(party, direction), patches: read(patches, direction)
       )
-      # The linked matrix records these three transfers. Use an empty mail
-      # frame for this fixture since the capture omits the mail transaction.
-      unless @mode.gen1_wire?
+      if mail
+        wire.mail = read(mail, direction, alignment: %w[fd 20])
+      elsif !@mode.gen1_wire?
+        # Older captures omit the mail transfer.
         wire.mail = LinkExchange::MAIL_PREFIX +
           "\0" * ((LinkExchange::MAIL_BODY + LinkExchange::MAIL_METADATA) * LinkExchange::SLOTS) +
           "\xff".b + "\0" * (LinkExchange::MAIL_PATCHES - 1)
       end
 
-      decoded = @exchange.decode(wire).party
-      {
-        trainer_name: decoded.trainer_name.unpack1("H*"), trainer_id: decoded.trainer_id,
-        members: decoded.members.map do |member|
+      decoded = @exchange.decode(wire)
+      party = decoded.party
+      peer = {
+        trainer_name: party.trainer_name.unpack1("H*"), trainer_id: party.trainer_id,
+        members: party.members.map do |member|
           { species: member.species, record: member.record.unpack1("H*"),
             ot: member.ot.unpack1("H*"), nickname: member.nickname.unpack1("H*") }
         end
       }
+      peer[:mail] = decoded.mail.map { |entry| entry.unpack1("H*") } if mail
+      peer
     end
 
     private
 
-    def read(path, direction)
+    def read(path, direction, alignment: %w[fd fd])
       rows = CSV.read(path, headers: true)
       unless rows.headers == %w[ticks clock outgoing incoming] && rows.size >= 2
         raise ArgumentError, "Invalid serial capture headers or preamble"
@@ -54,7 +60,7 @@ module CraftedAdventureLoader
         previous = ticks
         byte
       end
-      unless bytes.first(2).map(&:downcase) == %w[fd fd]
+      unless bytes.first(2).map(&:downcase) == alignment
         raise ArgumentError, "Invalid serial capture alignment"
       end
 

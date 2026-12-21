@@ -90,8 +90,9 @@ bin/capture_emulator_matrix ./local/emulator/sameboy_probe \
 
 The matrix command runs each ROM's serial exchange routine in two connected
 SameBoy instances, exchanges random, party and patch buffers in both
-directions, and records 75 CSV traces under `local/emulator/traces/`. It
-starts with fixed clock roles and synthetic buffers.
+directions, and exchanges mail through the native Gen II mail routine for
+the nine Gold, Silver and Crystal pairs. It records 84 CSV traces under
+`local/emulator/traces/`, using fixed clock roles and synthetic buffers.
 
 The stock menu check boots two Gold, Silver or Crystal ROMs, seeds a valid
 save, party and clock role for each, then enters the Trade Center exchange.
@@ -119,9 +120,9 @@ bin/replay_emulator_peer SESSION_ID local/emulator/traces/silver-silver
 Reload the session to see the decoded peer party. Stage and confirm an offer,
 then choose **Complete replay trade** to record its receipt. Canceling an
 offer keeps the captured peer available. Completing one consumes the snapshot
-so a second trade requires a fresh capture. The trace supplies random, party
-and patch bytes. Mail is empty in this replay, and completion is a browser
-action. This workflow leaves live cable confirmation and cartridge saving
+so a second trade requires a fresh capture. Replay reads the random, party
+and patch traces and retains mail when the matching mail trace is present.
+Older captures use an empty mail frame. Completion is a browser action. This workflow leaves live cable confirmation and cartridge saving
 for the full transport.
 
 The Chromium suite can use the actual Silver capture in its replay example.
