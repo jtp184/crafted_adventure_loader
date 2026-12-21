@@ -88,6 +88,26 @@ RSpec.describe CraftedAdventureLoader::TradeStore do
     expect(@store.complete(captured, trade_number: 1, replay_only: true).fetch(:party)).to eq([red_member])
   end
 
+  it "waits for live cancellation and reconciles a confirmation if the emulator disappears" do
+    peer = [member(4)]
+    @store.attach_live_peer(@id, revision: 0, token: "probe", peer: peer)
+    @store.propose(@id, revision: 1, outgoing_slot: 0, peer_slot: 0, live: true)
+    expect(@store.cancel(@id, revision: 2).fetch(:phase)).to eq("canceling")
+    expect { @store.propose(@id, revision: 3, outgoing_slot: 0, peer_slot: 0, live: true) }
+      .to raise_error(described_class::Conflict)
+    @store.finish_live_cancellation(@id, revision: 3, token: "probe")
+    @store.propose(@id, revision: 4, outgoing_slot: 0, peer_slot: 0, live: true)
+    @store.confirm(@id, revision: 5)
+    expect { @store.complete(@id, trade_number: 1) }.to raise_error(described_class::Conflict)
+
+    restart
+    state = @store.session(@id)
+    expect(state.fetch(:phase)).to eq("uncertain")
+    expect(state).not_to have_key(:live_token)
+    expect(@store.history(@id)).to be_empty
+    expect(@store.resolve(@id, revision: state.fetch(:revision), completed: false).fetch(:party)).to eq(@original)
+  end
+
   def restart
     @store.close
     @store = CraftedAdventureLoader::TradeStore.new(@path)

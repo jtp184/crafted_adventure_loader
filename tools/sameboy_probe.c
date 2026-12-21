@@ -282,7 +282,7 @@ static int resume_trade(Endpoint sides[2])
 
     char line[64];
     if (!fgets(line, sizeof(line), stdin) || strcmp(line, "quit\n") == 0) return 0;
-    unsigned mask = 0x10;
+    bool cancel = false;
     if (gate == CHOOSE_SLOT) {
         unsigned slots[2];
         if (sscanf(line, "slots %u %u", &slots[0], &slots[1]) != 2) return -1;
@@ -294,7 +294,7 @@ static int resume_trade(Endpoint sides[2])
         }
     }
     else if (strcmp(line, "cancel\n") == 0) {
-        mask = 0x20;
+        cancel = true;
     }
     else if (strcmp(line, "confirm\n") != 0) {
         return -1;
@@ -303,7 +303,7 @@ static int resume_trade(Endpoint sides[2])
     for (unsigned i = 0; i < 2; i++) {
         Endpoint *endpoint = &sides[i];
         endpoint->awaiting = 0;
-        set_keys(endpoint, mask);
+        set_keys(endpoint, cancel && i == 1 ? 0x20 : 0x10);
         if (gate == DECIDE_TRADE) endpoint->script.next = 0;
     }
     return 1;
