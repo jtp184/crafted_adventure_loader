@@ -1,9 +1,20 @@
 #!/usr/bin/env ruby
 
+require "optparse"
 require_relative "../lib/crafted_adventure_loader"
 require_relative "../lib/crafted_adventure_loader/emulator_trade"
 
-reception = !!ARGV.delete("--reception")
-abort "Usage: bin/verify_emulator_trade [--reception] PROBE GAME1 CHECKOUT1 GAME2 CHECKOUT2" unless ARGV.size == 5
+options = {}
+parser = OptionParser.new do |flags|
+  flags.banner = "Usage: bin/verify_emulator_trade [options] PROBE GAME1 CHECKOUT1 GAME2 CHECKOUT2"
+  flags.on("--reception", "Negotiate the connection before entering the console") { options[:reception] = true }
+  flags.on("--delay-frames N", Integer, "Delay the second game's first slot selection") do |frames|
+    raise OptionParser::InvalidArgument, "Expected nonnegative frames" if frames.negative?
+
+    options[:delay_frames] = frames
+  end
+end
+parser.parse!
+abort parser.to_s unless ARGV.size == 5
 probe, game1, checkout1, game2, checkout2 = ARGV
-CraftedAdventureLoader::EmulatorTrade.new(probe, [game1, game2], [checkout1, checkout2], reception: reception).verify
+CraftedAdventureLoader::EmulatorTrade.new(probe, [game1, game2], [checkout1, checkout2], **options).verify

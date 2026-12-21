@@ -39,6 +39,9 @@ explicitly simulated peer.
   and patch buffers. All nine native Gen II pairs also passed mail transfers
   with escaped bytes. The harness enters the ROM serial routines directly with
   fixed clock roles for these buffer checks.
+- Stock menu checks with a 120-frame delay before the second player selected
+  a Pokémon passed for Red/Blue, Silver/Crystal and Red/Silver in both mixed
+  directions.
 - Separate stock menu checks drive cancellation and two consecutive trades,
   compare both working parties to SRAM and reopen the saves in fresh emulators.
   The live Silver browser workflow drives the ROM menus and journals receipts

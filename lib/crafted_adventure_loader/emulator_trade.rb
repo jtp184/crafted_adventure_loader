@@ -25,12 +25,13 @@ module CraftedAdventureLoader
     ].freeze
     WATCHES = %w[LinkTrade.canceled SaveAfterLinkTrade].freeze
 
-    def initialize(probe, games, checkouts, reception: false, parties: nil)
+    def initialize(probe, games, checkouts, reception: false, parties: nil, delay_frames: 0)
       @probe = File.expand_path(probe)
       @games = games.map(&:to_sym)
       @mode = LinkMode.new(handheld: @games.first, appliance: @games.last)
       @reception = reception
       @parties = parties
+      @delay_frames = delay_frames
 
       @files = @games.zip(checkouts).map { |game, checkout| File.join(checkout, "poke#{game}") }
       @symbols = @files.map do |basename|
@@ -83,6 +84,7 @@ module CraftedAdventureLoader
       FileUtils.mkdir_p(destination)
       tag = @games.join("-")
       tag += "-reception" if @reception
+      tag += "-delay-#{@delay_frames}" if @delay_frames.positive?
       prefix = File.join(destination, tag)
       File.write("#{prefix}.csv", trace)
       @log_path = "#{prefix}.log"
@@ -263,8 +265,12 @@ module CraftedAdventureLoader
       inputs = if @parties
                  live_inputs(endpoint, symbols)
                else
-                 TRADE_BUTTONS.flat_map do |confirmation|
-                   key_instructions(symbols, yield(confirmation))
+                 TRADE_BUTTONS.each_with_index.flat_map do |confirmation, attempt|
+                   sequence = yield(confirmation)
+                   if endpoint == 1 && attempt.zero? && @delay_frames.positive?
+                     sequence[0] = [*sequence.first, @delay_frames]
+                   end
+                   key_instructions(symbols, sequence)
                  end
                end
       if @reception && !gen2?(endpoint)
@@ -289,7 +295,7 @@ module CraftedAdventureLoader
     end
 
     def key_instructions(symbols, inputs)
-      inputs.map { |symbol, mask| "key %x %x %x" % [*symbols.fetch(symbol), mask] }
+      inputs.map { |symbol, mask, delay| "key %x %x %x %d" % [*symbols.fetch(symbol), mask, delay || 0] }
     end
 
     def live_inputs(endpoint, symbols)

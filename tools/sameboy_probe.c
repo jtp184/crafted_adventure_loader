@@ -60,7 +60,7 @@ enum {
 };
 
 typedef struct {
-    unsigned bank, address, mask;
+    unsigned bank, address, mask, delay_frames;
 } Input;
 
 typedef struct {
@@ -82,7 +82,7 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
     int result = 0;
     unsigned stack = 0xdffe;
     while (fgets(line, sizeof(line), input)) {
-        unsigned a, b, c, d;
+        unsigned a, b, c, d = 0;
         if (sscanf(line, "poke %x %x", &a, &b) == 2) {
             GB_write_memory(gb, a, b);
         }
@@ -105,14 +105,14 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
             for (unsigned i = 0; i < b; i++) printf("%02x", GB_read_memory(gb, a + i));
             putchar('\n');
         }
-        else if (script && sscanf(line, "key %x %x %x", &a, &b, &c) == 3 && script->count < 64) {
-            script->inputs[script->count++] = (Input){a, b, c};
+        else if (script && sscanf(line, "key %x %x %x %u", &a, &b, &c, &d) >= 3 && script->count < 64) {
+            script->inputs[script->count++] = (Input){a, b, c, d};
         }
         else if (script && sscanf(line, "choose %x %x", &a, &b) == 2 && script->count < 64) {
-            script->inputs[script->count++] = (Input){a, b, CHOOSE_SLOT};
+            script->inputs[script->count++] = (Input){a, b, CHOOSE_SLOT, 0};
         }
         else if (script && sscanf(line, "confirm %x %x", &a, &b) == 2 && script->count < 64) {
-            script->inputs[script->count++] = (Input){a, b, DECIDE_TRADE};
+            script->inputs[script->count++] = (Input){a, b, DECIDE_TRADE, 0};
         }
         else if (script && sscanf(line, "repeat %u", &a) == 1 && a < 64) {
             script->repeat = a;
@@ -122,19 +122,19 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
             script->cursor_base = b;
         }
         else if (script && sscanf(line, "move %x %x %x %x", &a, &b, &c, &d) == 4) {
-            script->forget_move = (Input){a, b, 0};
+            script->forget_move = (Input){a, b, 0, 0};
             script->new_move = c;
             script->hm_moves = d;
         }
         else if (script && sscanf(line, "leave %x %x %x", &a, &b, &c) == 3) {
-            script->exit_menu = (Input){a, b, 0};
-            script->exit_stop = (Input){a, c, 0};
+            script->exit_menu = (Input){a, b, 0, 0};
+            script->exit_stop = (Input){a, c, 0, 0};
         }
         else if (script && sscanf(line, "jump %x %x %x", &a, &b, &c) == 3 && script->count < 64) {
-            script->inputs[script->count++] = (Input){a, b, JUMP + c};
+            script->inputs[script->count++] = (Input){a, b, JUMP + c, 0};
         }
         else if (script && sscanf(line, "watch %x %x", &a, &b) == 2 && script->watch_count < 8) {
-            script->watches[script->watch_count++] = (Input){a, b, 0};
+            script->watches[script->watch_count++] = (Input){a, b, 0, 0};
         }
         else if (script && sscanf(line, "result %x %x", &a, &b) == 2) {
             script->dump = a;
@@ -163,7 +163,7 @@ static int configure(GB_gameboy_t *gb, FILE *input, Input *stop, Script *script)
             GB_write_memory(gb, 0xc006, b & 0xff);
             GB_write_memory(gb, 0xc007, b >> 8);
             if (script) script->stack = stack;
-            *stop = (Input){c < 0x4000 || c >= 0x8000 ? 0 : a, c, 0};
+            *stop = (Input){c < 0x4000 || c >= 0x8000 ? 0 : a, c, 0, 0};
         }
         else if (sscanf(line, "run %x %x %x", &a, &b, &c) == 3) {
             result = execute(gb, a, b, c, stack);
@@ -186,10 +186,10 @@ typedef struct {
     unsigned bits, out, in;
     bool pending;
     unsigned player;
-    unsigned key_mask;
+    unsigned key_mask, delayed_key;
     unsigned awaiting;
     unsigned jump_bank, jump_entry;
-    unsigned long long next_key_toggle;
+    unsigned long long next_key_toggle, delayed_key_at;
     bool key_down;
     bool leaving, choosing_move;
     GB_registers_t move_registers;
@@ -240,7 +240,14 @@ static void scripted_input(GB_gameboy_t *gb, uint16_t address, uint8_t opcode)
         }
         else {
             fprintf(stderr, "input %u,%04x,%02x\n", endpoint->player, address, mask);
-            set_keys(endpoint, mask);
+            if (input.delay_frames) {
+                set_keys(endpoint, 0);
+                endpoint->delayed_key = mask;
+                endpoint->delayed_key_at = endpoint->ticks + (unsigned long long)input.delay_frames * FRAME_TICKS;
+            }
+            else {
+                set_keys(endpoint, mask);
+            }
         }
     }
     for (unsigned i = 0; i < script->watch_count; i++) {
@@ -453,6 +460,10 @@ static int pair(char **args)
         bool b_paused = b_done || sides[1].awaiting;
         if (a_paused && b_paused) break;
         Endpoint *active = &sides[a_paused || (!b_paused && sides[1].ticks < sides[0].ticks)];
+        if (active->delayed_key_at && active->ticks >= active->delayed_key_at) {
+            set_keys(active, active->delayed_key);
+            active->delayed_key_at = 0;
+        }
         if (active->key_mask && active->ticks >= active->next_key_toggle) {
             active->key_down = !active->key_down;
             active->next_key_toggle = active->ticks + (active->key_down ? PRESS_TICKS : RELEASE_TICKS);

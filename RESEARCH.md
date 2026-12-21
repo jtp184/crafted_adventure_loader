@@ -114,7 +114,9 @@ bin/verify_emulator_trade --reception ./local/emulator/sameboy_probe \
 With `--reception`, the probe starts with an unconnected serial state and
 staggers arrivals. It runs the ROM routines for connection and room agreement
 before entering the console trade. The harness seeds the initial save and
-steps past map navigation after the room selection.
+steps past map navigation after the room selection. Add `--delay-frames 120`
+to delay the second game's first offer by 120 emulated frames while the first
+game waits.
 
 See [MILESTONES.md](MILESTONES.md) for coverage and outstanding checks.
 
