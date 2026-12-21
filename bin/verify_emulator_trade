@@ -17,8 +17,8 @@ module CraftedAdventureLoader
     def initialize(probe, games, checkouts)
       @probe = File.expand_path(probe)
       @games = games.map(&:to_sym)
-      unless (@games - %i[gold silver]).empty?
-        raise ArgumentError, "The scripted trade menu check supports Gold and Silver"
+      unless (@games - %i[gold silver crystal]).empty?
+        raise ArgumentError, "The scripted trade menu check supports Gold, Silver, and Crystal"
       end
 
       @files = @games.zip(checkouts).map { |game, checkout| File.join(checkout, "poke#{game}") }
@@ -56,7 +56,12 @@ module CraftedAdventureLoader
 
     def setup(endpoint)
       symbols = @symbols.fetch(endpoint)
-      boot = ["poke ff40 e3", "af 11b0", "run 0 %x %x" % [address(symbols, "_Start"), address(symbols, "GameInit")]]
+      # Complete the window setup in GameInit and use the game's native stack.
+      boot = [
+        "stack %x" % (address(symbols, "wStackTop") - 1),
+        "poke ff40 e3", "af 11b0",
+        "run 0 %x %x" % [address(symbols, "_Start"), address(symbols, "IntroSequence")]
+      ]
       start = symbols.fetch("Gen2ToGen2LinkComms")
       clock = endpoint.zero? ? 2 : 1
       roster = STARTING_SPECIES.fetch(endpoint)
